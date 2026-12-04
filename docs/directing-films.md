@@ -647,6 +647,23 @@ stills as any other, and it makes its own dialogue and sound.
   Seedance takes and sixty-four H3 takes stayed at or under 0.31%). The words don't
   cause it, so if the person rejects it, the one retake keeps them
   (`render --only <film> --same-direction`).
+- **Companion video models via `sogni-agent`.** Outside `world.yaml`'s first-and-last-frame
+  pipeline, three newer video models help with trailers, custom cuts and fixes
+  (record every call in `node world spend`):
+  - **Seedance 2.5 Flash** (`-m seedance2-5-flash`, `-m seedance2-5-flash-uncensored`;
+    SDK IDs `seedance-2-5-flash`, `seedance-2-5-flash-uncensored`; Premium Spark):
+    faster, lower-cost 4–30 s direct renders at **480p or 720p** (no 1080p/4K and
+    no draft mode, so `world.yaml` films stay on `seedance-2-5` /
+    `seedance-2-5-uncensored`).
+  - **MiniMax H3 Control** (`-m minimax-h3-control --workflow v2v`, worker ID
+    `minimax-h3-ref2va-fp8_v2v_controlnet`, covered by Unlimited): structure-guided
+    V2V restyling (`depth`, `hed`, `mlsd`, `pose`, `canny`) and masked inpainting
+    (`--control-type inpaint --preserve-unmasked`) using a still `--mask` or a
+    moving `--mask-video` MP4 from `node world track` (SAM 3.1 Video).
+  - **RelayVSR** (`--upscale-video <clip> --upscale-model relayvsr --upscale-resolution
+    2160`, covered by Unlimited): promptless 2×/4× video upscaling up to 4K when a
+    1080p Seedance final or trailer needs higher resolution (pass `--upscale-model
+    relayvsr` explicitly; omitting it defaults to FlashVSR, which stops at 1440p).
 
 ## Lengths
 

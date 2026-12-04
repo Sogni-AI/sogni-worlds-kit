@@ -53,8 +53,12 @@ its 57 films.
 ## Why the Unlimited plan
 
 On a [Sogni Unlimited plan](https://docs.sogni.ai/pricing/unlimited-plan-details/),
-MiniMax H3, the LLMs and MiniMax Music 3 are covered within fair use: covered renders
-spend no Spark.
+MiniMax H3 (including MiniMax H3 Control and Prism), the LLMs, MiniMax Music 3,
+Qwen3-TTS, SAM 3 / SAM 3.1 Video, RelayVSR, MOSS-Image (+ Steppe 2x), Ming Image
+0.2 Design & Design-Layer, and Kandinsky ImageSR 2.0 are covered within fair use:
+covered renders spend no Spark. Partner/frontier models called through the kit
+or `sogni-agent` (Seedance 2.5 / Flash, Wan 3, GPT Image 2.5 / 2.6, Seedream 5.5
+/ 5.0 Pro, Seed TTS 3.0, Seed Audio 1.5) are billed from Premium Spark.
 
 | | Unlimited | Unlimited Pro |
 | --- | --- | --- |

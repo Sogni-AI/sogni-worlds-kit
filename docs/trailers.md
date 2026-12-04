@@ -39,14 +39,33 @@ ffmpeg, and the mistakes that cost real trailers a retake. Build the world first
 
   (0.4377 is 1 − 10^(−5/20): a 5 dB dip.)
 - **A line that has to land.** A cloned narration take reads evenly, and a hook or
-  a line to remember often needs panic, a shout or a comic beat. Have a video model
-  perform it in the same voice and keep only its sound: LTX-2.3 with the voice's
-  recording as its voice identity (Sogni-hosted, the cheap first try), or Seedance
-  2.5 in reference mode with the speaker's still and the recording (premium; 480p
-  is enough when only the sound is kept). The Sogni Creative Agent Skill's
-  `references/models.md` › When a cloned line sounds flat has the commands and the
-  prompt. The rules for cloning a voice apply (AGENTS.md, ground rule 8). Check
-  every word with speech-to-text and judge the voice by ear.
+  a line to remember often needs panic, a shout or a comic beat. Two paths for a
+  real performance:
+  - **Seed TTS 3.0** (`--speech -m seed-tts-3-0`, Premium Spark via `sogni-agent`)
+    for scripted narration, trailers or character calls that do not require cloning
+    a specific recording: 520 voices, acting notes (`--voice-description`), 82 inline
+    cues (`[laughs]`, `[chuckles]`, `[whispers]`), SSML (`--speech-ssml`), and timed
+    captions (`--speech-captions`) for exact cut alignment.
+  - **Video-model vocal performance** when a cloned voice needs a shout or panic:
+    LTX-2.3 with the voice's recording as its voice identity (Sogni-hosted, the
+    cheap first try), or Seedance 2.5 in reference mode with the speaker's still
+    and the recording (premium; 480p is enough when only the sound is kept). Keep
+    only its sound. The Sogni Creative Agent Skill's `references/models.md` › When
+    a cloned line sounds flat has the commands and the prompt. The rules for
+    cloning a voice apply (AGENTS.md, ground rule 8). Check every word with
+    speech-to-text and judge the voice by ear.
+- **Custom Foley, stem separation and multi-language dubbing.** **Seed Audio 1.5**
+  (`--seed-audio generate|separate|translate -m seed-audio-1-5` or
+  `seed-audio-1-5-uncensored`, Premium Spark via `sogni-agent`) covers three
+  trailer jobs cleanly:
+  - `generate`: create scene-matched Foley hits, ambience or video-to-audio
+    soundscapes from a cut's video URL (`--ref-video`).
+  - `separate`: split vocals, dialogue, drums or music out of an existing track or
+    rendered take (`--ref-audio`) so you can mix dialogue cleanly without pumping
+    the music bed.
+  - `translate`: dub a finished trailer into another language with synced voice
+    cloning and `.srt` subtitles (quote first with `--quote`, then submit with
+    `--seed-audio-quote-id`).
 - Prove an added music cue in the finished file. A sting can meter loud and still be
   silent: one cut from a soundtrack was 98% 34 Hz rumble, which laptop and phone
   speakers can't play, so turning it up changed nothing anyone could hear. Compare the
@@ -73,7 +92,14 @@ ffmpeg, and the mistakes that cost real trailers a retake. Build the world first
   ends at `end` starts at `end − d − 1/fps`; started at `end − d`, the last frame is
   still dim instead of black.
 - **Every shot is a finished film or a card.** A trailer never shows a frame from a
-  rejected take, and never a model's attempt at the logo or the title.
+  rejected take, and never a model's attempt at the logo or the title. When a
+  trailer needs transparent decorative icons, badges or frame overlays (never the
+  logo or title text), **Ming Image 0.2 Design** (`-m ming-image-design
+  --transparent`) generates clean RGBA PNGs; **GPT Image 2.6** (`-m
+  gpt-image-2.6-flare --output-format gif`) can make animated GIF social teasers
+  from approved stills. To upscale a finished 1080p trailer cut or Seedance shot to
+  4K, run **RelayVSR** (`--upscale-video <clip> --upscale-model relayvsr
+  --upscale-resolution 2160`, covered by Unlimited) before final encoding.
 
 ## Check it
 

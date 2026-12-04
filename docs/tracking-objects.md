@@ -102,3 +102,11 @@ records, source hashes, the delivered mask and frame paths under
 source and timing receipt. A build uses tracking only when the approved loop and
 selection still match; stale tracking stays on disk and is omitted from the
 world. Only the frame paths enter `build/world.json`.
+
+The lossless binary mask MP4 saved under `selections/video/` has the exact
+dimensions, frame count and timing of its source video, so it can also be passed
+directly to **MiniMax H3 Control** via `sogni-agent` (`-m minimax-h3-control
+--workflow v2v --ref-video <source.mp4> --control-type inpaint --mask-video
+<mask.mp4> --preserve-unmasked`, or `referenceMaskVideo` on SDK model
+`minimax-h3-ref2va-fp8_v2v_controlnet`) when you want to restyle or edit only a
+moving object or background outside the Kit's fixed-still loop pipeline.
