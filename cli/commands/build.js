@@ -10,7 +10,7 @@ import { resolveWorldId, shown, filmId, loopId, backId, worldFile } from '../lib
 import { readJson, writeJson, sha256File } from '../lib/files.js';
 import { listTakes, approvedTake, filmState, readVerdicts, readNotes } from '../lib/takes.js';
 import { canvasByName, delivered } from '../lib/h3.js';
-import { isDraft, isSeedance } from '../lib/seedance.js';
+import { isDraft, isPartnerFilm } from '../lib/seedance.js';
 import { finishFilm, rewindFilm, relevelFilm, cleanPartials, FILM_LUFS } from '../lib/finish.js';
 import { validateWorld, mediaRefs, FORMAT } from '../lib/worldjson.js';
 import { deliveryIssues, writeServedStill, writeIcon, writeSocialCard, WEB_AUDIO, SOCIAL } from '../lib/delivery.js';
@@ -114,8 +114,8 @@ export async function buildWorld({ paths, plan, force = false, drafts = false, s
     // Shipped at its own size, never enlarged: a film at another shape than the world (Seedance's
     // own 1080p) is fitted to the world's frame by the player, so it lines up with the stills.
     const fill = Boolean(shape) && info.width * shape.height !== info.height * shape.width;
-    // A Seedance film's size (no longer enlarged to the canvas): a film back reversed from it is made again at that size.
-    const sized = isSeedance(take.journal.model) ? `+${info.width}x${info.height}` : '';
+    // A partner film's size (no longer enlarged to the canvas): a film back reversed from it is made again at that size.
+    const sized = isPartnerFilm(take.journal.model) ? `+${info.width}x${info.height}` : '';
     const entry = { film, take, info, src: rel(out, main), src720: rel(out, half), rewind: null, sized, ...(fill ? { fill } : {}) };
     if (film.kind === 'crossing') {
       const back = `${base}-rewind.mp4`, back720 = `${base}-rewind-720.mp4`;

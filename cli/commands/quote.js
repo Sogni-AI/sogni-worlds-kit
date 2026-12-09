@@ -2,7 +2,7 @@ import { parse } from '../index.js';
 import { resolveWorldId } from '../lib/paths.js';
 import { filmsOf, readPlan, revealSpeech } from '../lib/plan.js';
 import { secondsOf } from '../lib/h3.js';
-import { draftLapsed, isSeedance } from '../lib/seedance.js';
+import { draftLapsed, isHappywan, isSeedance } from '../lib/seedance.js';
 import { draftToFinalize } from '../lib/takes.js';
 import { connect, describeBilling, LINKS, quoteFilm } from '../lib/sogni.js';
 import { log, usd } from '../lib/log.js';
@@ -54,6 +54,7 @@ export async function run(argv) {
       const row = { film: film.id, kind: film.kind, state, model: render.model, frames: film.frames, seconds: Number(secondsOf(film.frames).toFixed(2)) };
       const ask = extra => quoteFilm(session.client, { model: render.model, width: render.width, height: render.height, frames: film.frames,
         keyframes: film.keyframes?.length ?? 0, tokenType: paying.tokenType, billingMode: paying.mode, ...extra });
+      if (isHappywan(render.model)) { rows.push({ ...row, paidInTokens: true, ...(await ask()) }); continue; }
       if (!isSeedance(render.model)) { rows.push({ ...row, ...(await ask()) }); continue; }
       // Seedance, paid in tokens whatever the plan: a 480p draft, then the 1080p final of the draft the
       // person approves. An approved draft Sogni still offers needs only its final, priced from the draft.

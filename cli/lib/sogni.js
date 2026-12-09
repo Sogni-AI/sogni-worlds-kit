@@ -25,7 +25,7 @@ export const REFUSALS = {
   4088: 'this model needs Premium Spark, an Unlimited plan or SOGNI; free Spark cannot pay for it',
   4100: 'no worker serving this model can pin keyframes yet; render without keyframes or try again later',
   4103: 'Seedance 2.5 Uncensored needs its one-time likeness and consent agreement accepted on this account first: open Seedance 2.5 Uncensored once in a Sogni app (app.sogni.ai), accept it, then render again',
-  5061: 'the video provider’s content policy refused this film, and nothing was charged. If the film is what the person asked for, render it on seedance-2-5-uncensored with the same words, never with softened ones; a real face the provider refuses on both models cannot be filmed with Seedance (docs/directing-films.md › Seedance 2.5)',
+  5061: 'the video provider’s content policy refused this film, and nothing was charged. If the film is what the person asked for, render it on seedance-2-5-uncensored or happywan / happywan-uncensored (HappyWan accepts real faces without a likeness gate) with the same words, never with softened ones (docs/directing-films.md › Seedance 2.5)',
 };
 
 export function sdkVersion() {
@@ -378,11 +378,11 @@ export async function downloadResult(client, result, { contentType = 'video/mp4'
  * that draft, which Sogni prices from the draft itself).
  */
 export async function quoteFilm(client, { model, width, height, frames, keyframes = 0, tokenType, billingMode, seedanceDraft, seedanceDraftJobId }) {
-  // Seedance renders whole seconds (frames = seconds × 24 + 1); H3 counts frames on its own grid.
-  const seedance = /^seedance-/.test(model);
+  // Seedance and HappyWan render whole seconds (frames = seconds × 24 + 1); H3 counts frames on its own grid.
+  const partner = /^(seedance-|happywan(?:-|$))/.test(model);
   const quote = await client.projects.estimateVideoCost({
-    model, tokenType, width, height, duration: seedance ? (frames - 1) / 24 : frames / 24, fps: 24, numberOfMedia: 1,
-    ...(seedance ? { referenceImageCount: 0 } : { steps: 4, referenceImageCount: 2, keyframeCount: keyframes }), network: 'fast', billingMode,
+    model, tokenType, width, height, duration: partner ? (frames - 1) / 24 : frames / 24, fps: 24, numberOfMedia: 1,
+    ...(partner ? { referenceImageCount: 0 } : { steps: 4, referenceImageCount: 2, keyframeCount: keyframes }), network: 'fast', billingMode,
     ...(seedanceDraft ? { seedanceDraft: true } : {}), ...(seedanceDraftJobId ? { seedanceDraftJobId } : {}),
   });
   return {

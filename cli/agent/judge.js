@@ -6,7 +6,7 @@ import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { ROOT } from '../lib/paths.js';
 import { LOOP_FRAMES, ON_ONE_STILL, writtenCamera } from '../lib/h3.js';
-import { isSeedance, SEEDANCE_FRAMES } from '../lib/seedance.js';
+import { HAPPYWAN_FRAMES, isHappywan, isPartnerFilm, isSeedance, SEEDANCE_FRAMES } from '../lib/seedance.js';
 import sharp from 'sharp';
 import { frameImage } from '../lib/screen.js';
 import { clickCauses, lintDirection } from '../lib/lint.js';
@@ -103,13 +103,13 @@ const retakeSchema = film => ({
     diagnosis: { type: 'string', minLength: 10 },
     film: {
       type: 'object', additionalProperties: false, required: ['frames', 'idea', 'action', 'sound'],
-      properties: { frames: { type: 'integer', enum: isSeedance(film.model) ? SEEDANCE_FRAMES : FRAME_GRID }, idea: { type: 'string' }, action: { type: 'string', minLength: 150 }, sound: { type: 'string', minLength: 20 } },
+      properties: { frames: { type: 'integer', enum: isHappywan(film.model) ? HAPPYWAN_FRAMES : isSeedance(film.model) ? SEEDANCE_FRAMES : FRAME_GRID }, idea: { type: 'string' }, action: { type: 'string', minLength: 150 }, sound: { type: 'string', minLength: 20 } },
     },
   },
 });
 
-/** A loop keeps its length through a retake: 192 frames on H3, its own whole seconds on Seedance. */
-export const loopFrames = film => (isSeedance(film.model) ? film.frames : LOOP_FRAMES);
+/** A loop keeps its length through a retake: 192 frames on H3, its own whole seconds on Seedance or HappyWan. */
+export const loopFrames = film => (isPartnerFilm(film.model) ? film.frames : LOOP_FRAMES);
 
 /** Rewrite a rejected film's direction so the observed defect has no cause left in the words. */
 export async function rewriteFilm(llm, { film, label, hint, target = '', objectId = '', reasons, marks = [], fromStill, toStill, fromSeen, toSeen, mature }) {
@@ -124,7 +124,7 @@ export async function rewriteFilm(llm, { film, label, hint, target = '', objectI
     label ? `What the visitor clicked: "${label}" (${hint ?? ''}). That object must still cause the film and lead it: keep the route through it, and change how it happens, never what it is.` : 'It is the place\'s loop.',
     `Start picture (seen): ${fromSeen}`,
     ON_ONE_STILL.has(kind) ? `It ends back on the start picture, and its camera ${writtenCamera(film) ? `does what its camera sentence says (it is kept as written): ${writtenCamera(film)}` : 'stays where it is.'}` : `End picture (seen): ${toSeen}`,
-    isSeedance(film.model) ? `It is rendered by ${film.model} (the Seedance 2.5 section of the craft rules): its frames are whole seconds, seconds × 24 + 1.` : null,
+    isPartnerFilm(film.model) ? `It is rendered by ${film.model} (${isHappywan(film.model) ? 'HappyWan, 2–45 s' : 'the Seedance 2.5 section of the craft rules, 4–30 s'}): its frames are whole seconds, seconds × 24 + 1.` : null,
     `The rejected direction: ${JSON.stringify({ frames: film.frames, idea: film.idea, action: film.action, sound: film.sound })}`,
     `Reply with JSON {"diagnosis": "which words caused the defect and what you changed", "film": {"frames", "idea", "action", "sound"}}.${kind === 'loop' ? ` This loop is always ${loopFrames(film)} frames.` : ''}`,
   ].filter(Boolean).join('\n');

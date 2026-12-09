@@ -11,7 +11,7 @@
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { CANVASES, isValidFrames, ON_ONE_STILL, PROMPT_LIMIT, VALID_FRAMES, writtenCamera } from './h3.js';
-import { filmPrompt, FILM_MODELS, isSeedance, isSeedanceFrames, SEEDANCE_FRAMES, shapeFor } from './seedance.js';
+import { filmPrompt, FILM_MODELS, HAPPYWAN_FRAMES, isHappywan, isHappywanFrames, isHappywanUncensored, isPartnerFilm, isSeedance, isSeedanceFrames, SEEDANCE_FRAMES, shapeFor } from './seedance.js';
 import { pushInIssues } from './pushin.js';
 import { filmsOf, matureWorld, placeById } from './plan.js';
 import { isInsideWorld } from './paths.js';
@@ -156,6 +156,8 @@ export function lintDirection(film, concept = '') {
   const quote = match => `"${String(match).slice(0, 60)}"`;
 
   const seedance = isSeedance(film.model);
+  const happywan = isHappywan(film.model);
+  const partner = seedance || happywan;
   const crossing = !film.kind || film.kind === 'crossing';
   const camera = writtenCamera(film);
   const landing = typeof film.landing === 'string' ? film.landing.replace(/\s+/g, ' ').trim() : '';
@@ -164,7 +166,8 @@ export function lintDirection(film, concept = '') {
   if (landing) fields.landing = landing;
   if (film.model !== undefined && film.model !== null && !FILM_MODELS.includes(film.model)) error('model', 'model', `model is one of ${FILM_MODELS.join(', ')}; leave it out for MiniMax H3 (got ${JSON.stringify(film.model)})`);
   if (seedance && !isSeedanceFrames(film.frames)) error('frames', 'frames', `a Seedance film lasts whole seconds: frames is seconds × 24 + 1, from ${SEEDANCE_FRAMES[0]} (4 s) to ${SEEDANCE_FRAMES.at(-1)} (30 s), such as 121 (5 s) or 145 (6 s) (got ${film.frames})`);
-  else if (!seedance && !isValidFrames(film.frames)) error('frames', 'frames', `frames must be one of ${VALID_FRAMES.join(', ')} (got ${film.frames})`);
+  else if (happywan && !isHappywanFrames(film.frames)) error('frames', 'frames', `a HappyWan film lasts whole seconds: frames is seconds × 24 + 1, from ${HAPPYWAN_FRAMES[0]} (2 s) to ${HAPPYWAN_FRAMES.at(-1)} (45 s), such as 121 (5 s) or 1081 (45 s) (got ${film.frames})`);
+  else if (!partner && !isValidFrames(film.frames)) error('frames', 'frames', `frames must be one of ${VALID_FRAMES.join(', ')} (got ${film.frames})`);
   if (action.length < 120) error('length', 'action', 'describe the motion in more detail (under 120 characters)');
   // A direction cut off mid-sentence (a writer's inner quote closed the string early) renders as half a film.
   for (const [field, text] of Object.entries(fields)) {
@@ -191,8 +194,8 @@ export function lintDirection(film, concept = '') {
     const music = MUSIC.exec(musical);
     if (!MUSIC_CONCEPT.test(concept) && music) warn('music', field, `${quote(music[0])} — music in a film plays over the world's own score: keep it when music is part of what happens (the label, hint or idea can say so), else describe ambience and physical sounds`);
   }
-  // H3 reads one continuous shot ordered in words; Seedance is helped by time ranges ("0–2 s: …"), so its films are not checked.
-  const clock = seedance ? null : /\b\d{1,2}:\d{2}(\.\d+)?\b/.exec(unquoted(spoken(action)));
+  // H3 reads one continuous shot ordered in words; Seedance and HappyWan are helped by time ranges ("0–2 s: …"), so their films are not checked.
+  const clock = partner ? null : /\b\d{1,2}:\d{2}(\.\d+)?\b/.exec(unquoted(spoken(action)));
   if (clock) warn('timestamps', 'action', `${quote(clock[0])} — an H3 film is one continuous shot: order its events with words ("as it clears the crest…")`);
   if (!sound) error('sound', 'sound', 'describe the soundscape: ambience, physical sounds, non-verbal human sounds');
   if (/<d>/.test(sound)) error('dialogue', 'sound', 'spoken words belong in the action, never in the sound');
@@ -205,7 +208,7 @@ export function lintDirection(film, concept = '') {
   else if (transition) warn('transition', 'action', `${quote(transition[0])} — fine when it is what happens in the picture and the person asked for it (the man morphs into a wolf); a picture that dissolves into another picture is rejected on sight`);
   const materializes = MATERIALIZES.exec(spoken(action));
   if (materializes) warn('materialize', 'action', `${quote(materializes[0])} — the object that carries the crossing must already be in the picture; a prop that materializes reads as a trick`);
-  for (const sentence of seedance ? [] : throughLattice(action)) warn('lattice', 'action', `"${sentence.slice(0, 90)}…" — camera routes through a lattice of struts have smeared on H3 (one crossing, twice); passing far below or to one side is safer`);
+  for (const sentence of partner ? [] : throughLattice(action)) warn('lattice', 'action', `"${sentence.slice(0, 90)}…" — camera routes through a lattice of struts have smeared on H3 (one crossing, twice); passing far below or to one side is safer`);
   const dark = DARK_SCREEN.exec(spoken(action));
   if (dark) warn('dark-screen', 'action', `${quote(dark[0])} — a dark screen is not a physical crossing: keep the occluding surface and its moving edge visible`);
   // A loop or moment keeps the locked camera the kit writes, unless it says in `camera` what its camera does instead.
@@ -218,7 +221,7 @@ export function lintDirection(film, concept = '') {
   const faceTurn = ON_ONE_STILL.has(film.kind) ? FACE_TURN.exec(spoken(action)) : null;
   if (faceTurn) warn('face-turn', 'action', `${quote(faceTurn[0])} — a ${film.kind} starts and ends on the photograph, so a face seen there is seen at both ends; turning a head away and back is where a real face drifts. Keep the head where it is and animate small things (breathing, a blink, hair in the wind, a slight smile), or keep the person still`);
   const keyframes = film.keyframes ?? [];
-  if (seedance && keyframes.length) error('keyframes', 'keyframes', 'Seedance pins only the first and last frames; keyframes are a MiniMax H3 feature');
+  if (partner && keyframes.length) error('keyframes', 'keyframes', `${happywan ? 'HappyWan' : 'Seedance'} pins only the first and last frames; keyframes are a MiniMax H3 feature`);
   if (keyframes.length > 8) error('keyframes', 'keyframes', 'at most 8 keyframes');
   for (const keyframe of keyframes) {
     if (!Number.isInteger(keyframe?.frame) || keyframe.frame < 1 || keyframe.frame > film.frames - 2) error('keyframes', 'keyframes', `keyframe frame must be a whole number from 1 to ${film.frames - 2} (got ${keyframe?.frame})`);
@@ -412,9 +415,15 @@ export function lintPlan(plan, paths, { checkFiles = true } = {}) {
     for (const keyframe of film.keyframes ?? []) {
       if (keyframe?.image && contained(`films.${film.id}.keyframes`, 'keyframe image', keyframe.image) && checkFiles && !existsSync(file(keyframe.image))) add('error', `films.${film.id}.keyframes`, `keyframe ${keyframe.image} is missing`);
     }
-    // Seedance renders a few fixed shapes; a still is squeezed onto the nearest by at most 2%, never cropped.
+    // Seedance and HappyWan render fixed shapes; a still is squeezed onto the nearest by at most 2%, never cropped.
     const canvas = CANVASES.find(c => `${c.width}x${c.height}` === plan.canvas || c.name === plan.canvas);
-    if (isSeedance(film.model) && canvas && !shapeFor(canvas)) add('error', `films.${film.id}.model`, `Seedance renders 16:9, 4:3, 1:1, 3:4 and 9:16; this world's ${canvas.name} canvas is more than 2% from all of them, so its stills would be stretched. Leave this film on MiniMax H3 (remove model), or give the world a canvas Seedance fits when it is ingested`);
+    if (isPartnerFilm(film.model) && canvas && !shapeFor(canvas)) {
+      const label = isHappywan(film.model) ? 'HappyWan' : 'Seedance';
+      add('error', `films.${film.id}.model`, `${label} renders 16:9, 4:3, 1:1, 3:4 and 9:16; this world's ${canvas.name} canvas is more than 2% from all of them, so its stills would be stretched. Leave this film on MiniMax H3 (remove model), or give the world a canvas ${label} fits when it is ingested`);
+    }
+    if (isHappywanUncensored(film.model) && ![false, 'off', 'no', 'false'].includes(plan.contentFilter)) {
+      add('error', `films.${film.id}.model`, `${film.model} requires contentFilter: off in world.yaml (18+ opt-in with the Sensitive Content Filter off)`);
+    }
     if (film.pushIn !== undefined && film.pushIn !== null) for (const issue of pushInIssues(film.pushIn, film.kind)) add('error', `films.${film.id}.pushIn`, issue);
   }
 

@@ -3,7 +3,7 @@
 // else in the world is spent on. `render` refuses the rest until they are
 // approved, and `next` never suggests otherwise.
 import { filmsOf } from './plan.js';
-import { isSeedance } from './seedance.js';
+import { isPartnerFilm } from './seedance.js';
 import { filmState, listTakes, readNotes, readVerdicts } from './takes.js';
 
 /**
@@ -15,7 +15,7 @@ import { filmState, listTakes, readNotes, readVerdicts } from './takes.js';
 export function canaryFilms(plan) {
   const films = filmsOf(plan);
   const picked = ['crossing', 'loop', 'reveal'].map(kind => films.find(film => film.kind === kind)).filter(Boolean);
-  const premium = films.find(film => isSeedance(film.model));
+  const premium = films.find(film => isPartnerFilm(film.model));
   if (premium && !picked.includes(premium)) picked.push(premium);
   return picked.length ? picked : films.slice(0, 1);
 }

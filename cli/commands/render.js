@@ -5,7 +5,7 @@ import { parse } from '../index.js';
 import { resolveWorldId, shown, worldFile } from '../lib/paths.js';
 import { filmsOf, readPlan } from '../lib/plan.js';
 import { canvasByName, delivered, FPS, GUIDANCE, MODEL, NETWORK, ON_ONE_STILL, secondsOf, STEPS, writtenCamera } from '../lib/h3.js';
-import { directionWords, draftLapsed, filmPrompt, fitStill, isDraft, isSeedance, seedanceSeconds, shapeFor, when } from '../lib/seedance.js';
+import { directionWords, draftLapsed, filmPrompt, fitStill, happywanSeconds, isDraft, isHappywan, isPartnerFilm, isSeedance, seedanceSeconds, shapeFor, when } from '../lib/seedance.js';
 import { pushInStart } from '../lib/pushin.js';
 import { lintPlan } from '../lib/lint.js';
 import { draftToFinalize, filmState, listTakes, nextTake, takeFiles } from '../lib/takes.js';
@@ -17,7 +17,7 @@ import { log, usd } from '../lib/log.js';
 import { acquireRenderLock, readRenderLock } from '../lib/renderlock.js';
 import { nextStep } from './status.js';
 
-export const summary = 'Render films (first-and-last-frame MiniMax H3 at 2K, or Seedance 2.5 where a film asks for it): a canary first, then the rest; resumable';
+export const summary = 'Render films (first-and-last-frame MiniMax H3 at 2K, or Seedance 2.5 / HappyWan where a film asks for it): a canary first, then the rest; resumable';
 export const usage = `node world render [world] [options]
 
   Renders the films that need a take (never one that is approved, waiting for
@@ -89,14 +89,20 @@ export function filmsToRender(plan, paths, { only = [], canary = false } = {}) {
  * player fits it to the world's frame.
  */
 export function filmRender(film, canvas) {
-  if (!isSeedance(film.model)) return { model: MODEL, width: canvas.width, height: canvas.height, output: delivered(canvas) };
+  if (!isPartnerFilm(film.model)) return { model: MODEL, width: canvas.width, height: canvas.height, output: delivered(canvas) };
   const shape = shapeFor(canvas);
-  if (!shape) throw new Error(`${film.id}: Seedance renders 16:9, 4:3, 1:1, 3:4 and 9:16; this world's ${canvas.width}x${canvas.height} canvas is none of them, so this film stays on MiniMax H3`);
-  return { model: film.model, width: shape.width, height: shape.height, output: { width: shape.width, height: shape.height }, ratio: shape.ratio, draft: shape.draft };
+  const label = isHappywan(film.model) ? 'HappyWan' : 'Seedance';
+  if (!shape) throw new Error(`${film.id}: ${label} renders 16:9, 4:3, 1:1, 3:4 and 9:16; this world's ${canvas.width}x${canvas.height} canvas is none of them, so this film stays on MiniMax H3`);
+  // Seedance iterates via 480p drafts before a 1080p final; HappyWan renders directly at 1080p.
+  return {
+    model: film.model, width: shape.width, height: shape.height,
+    output: { width: shape.width, height: shape.height }, ratio: shape.ratio,
+    ...(isSeedance(film.model) ? { draft: shape.draft } : {}),
+  };
 }
 
-/** Seedance is never covered by an Unlimited plan: its takes always pay in tokens. */
-export const filmBilling = (film, billing) => (isSeedance(film.model) && billing.mode !== 'tokens' ? { ...billing, mode: 'tokens' } : billing);
+/** Premium partner models (Seedance, HappyWan) are never covered by an Unlimited plan: their takes always pay in tokens. */
+export const filmBilling = (film, billing) => (isPartnerFilm(film.model) && billing.mode !== 'tokens' ? { ...billing, mode: 'tokens' } : billing);
 
 /** Everything sent for one new take, except the image bytes. */
 export async function takeSpec(plan, paths, film, take, { seed } = {}) {
@@ -206,6 +212,11 @@ export function createRequest(spec, billing) {
   if (isSeedance(journal.model)) {
     return { ...common, width: journal.width, height: journal.height, duration: seedanceSeconds(journal.frames), generateAudio: true,
       outputFormat: 'mp4', referenceImage: first, referenceImageEnd: last, ...stageOf(journal) };
+  }
+  // HappyWan: first-and-last-frame direct 1080p render, native audio, whole seconds (2-45s), no loose references.
+  if (isHappywan(journal.model)) {
+    return { ...common, width: journal.width, height: journal.height, duration: happywanSeconds(journal.frames), generateAudio: true,
+      outputFormat: 'mp4', referenceImage: first, referenceImageEnd: last };
   }
   const keyframes = refs.filter(ref => ref.role === 'keyframe');
   return {
@@ -371,7 +382,7 @@ export async function run(argv) {
       if (paying.mode !== 'subscription') paidSpark += quote.spark;
       fairUse = quote.dailyFairUsePct ?? fairUse;
       const stage = spec.journal.finalizes ? ` 1080p final of take ${spec.journal.finalizes}` : isDraft(spec.journal) ? ' 480p draft' : '';
-      const premium = isSeedance(spec.journal.model) ? `  ${spec.journal.model}${stage}, paid in tokens` : '';
+      const premium = isPartnerFilm(spec.journal.model) ? `  ${spec.journal.model}${stage}, paid in tokens` : '';
       log.info(`${w.film.id.padEnd(32)} take ${w.take}  ${spec.journal.frames} frames (${secondsOf(spec.journal.frames).toFixed(2)} s)  ${quote.spark.toFixed(0)} Spark (${usd(quote.usd)})${premium}`);
     }
     for (const w of work.filter(w => w.resume)) log.info(`${w.film.id.padEnd(32)} take ${w.resume.take}  resuming ${w.resume.journal.projectId}`);
@@ -379,7 +390,7 @@ export async function run(argv) {
     if (newCount) {
       const covered = billing.mode === 'subscription' && paidSpark === 0;
       const partly = billing.mode === 'subscription' && paidSpark > 0;
-      log.step(`${newCount} new take${newCount === 1 ? '' : 's'}: ${totalSpark.toFixed(0)} Spark (${usd(totalUsd)}) at pay-as-you-go prices${covered ? ' — covered by your plan, nothing is charged' : ''}${partly ? ` — your plan covers the H3 films; ${paidSpark.toFixed(0)} Spark of Seedance is paid from your balance` : ''}${fairUse !== null ? `; about ${fairUse}% of today’s fair-use capacity` : ''}`);
+      log.step(`${newCount} new take${newCount === 1 ? '' : 's'}: ${totalSpark.toFixed(0)} Spark (${usd(totalUsd)}) at pay-as-you-go prices${covered ? ' — covered by your plan, nothing is charged' : ''}${partly ? ` — your plan covers the H3 films; ${paidSpark.toFixed(0)} Spark of premium video is paid from your balance` : ''}${fairUse !== null ? `; about ${fairUse}% of today’s fair-use capacity` : ''}`);
       const limit = Number(process.env.SOGNI_MAX_SPARK || 2000);
       if (paidSpark > limit && !values.yes && !values['dry-run']) {
         throw new Error(`This run would spend ${paidSpark.toFixed(0)} Spark, above SOGNI_MAX_SPARK (${limit}). Show the quote to whoever pays, then run again with --yes`);

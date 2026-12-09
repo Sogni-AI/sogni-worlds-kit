@@ -9,9 +9,23 @@ import sharp from 'sharp';
 import { assemblePrompt, cameraSentence, EARLIER_LANDINGS, LANDING, landingSentence, LOOP_LANDING, ON_ONE_STILL } from './h3.js';
 
 export const SEEDANCE_MODELS = Object.freeze(['seedance-2-5', 'seedance-2-5-uncensored']);
+export const HAPPYWAN_MODELS = Object.freeze([
+  'happywan',
+  'happywan-prime',
+  'happywan-uncensored',
+  'happywan-prime-uncensored',
+]);
+export const HAPPYWAN_UNCENSORED_MODELS = Object.freeze([
+  'happywan-uncensored',
+  'happywan-prime-uncensored',
+]);
 export const isSeedance = model => SEEDANCE_MODELS.includes(model);
+export const isHappywan = model => HAPPYWAN_MODELS.includes(model);
+export const isHappywanUncensored = model => HAPPYWAN_UNCENSORED_MODELS.includes(model);
+/** Any opt-in partner film model the kit renders (Seedance 2.5 or HappyWan). */
+export const isPartnerFilm = model => isSeedance(model) || isHappywan(model);
 /** The models a film may name in `model`. Leaving it out means MiniMax H3. */
-export const FILM_MODELS = Object.freeze(['minimax-h3', ...SEEDANCE_MODELS]);
+export const FILM_MODELS = Object.freeze(['minimax-h3', ...SEEDANCE_MODELS, ...HAPPYWAN_MODELS]);
 
 /** Seedance renders whole seconds at 24 fps, 4 to 30 of them, and returns seconds × 24 + 1 frames. */
 export const SECONDS = Object.freeze({ min: 4, max: 30 });
@@ -19,7 +33,13 @@ export const isSeedanceFrames = frames => Number.isInteger(frames) && (frames - 
   && (frames - 1) / 24 >= SECONDS.min && (frames - 1) / 24 <= SECONDS.max;
 export const seedanceSeconds = frames => (frames - 1) / 24;
 export const SEEDANCE_FRAMES = Array.from({ length: SECONDS.max - SECONDS.min + 1 }, (_, i) => (SECONDS.min + i) * 24 + 1);
-/** A Seedance loop's length when the plan gives none: 5 s. */
+/** HappyWan renders whole seconds at 24 fps, 2 to 45 of them, and returns seconds × 24 + 1 frames. */
+export const HAPPYWAN_SECONDS = Object.freeze({ min: 2, max: 45 });
+export const isHappywanFrames = frames => Number.isInteger(frames) && (frames - 1) % 24 === 0
+  && (frames - 1) / 24 >= HAPPYWAN_SECONDS.min && (frames - 1) / 24 <= HAPPYWAN_SECONDS.max;
+export const happywanSeconds = frames => (frames - 1) / 24;
+export const HAPPYWAN_FRAMES = Array.from({ length: HAPPYWAN_SECONDS.max - HAPPYWAN_SECONDS.min + 1 }, (_, i) => (HAPPYWAN_SECONDS.min + i) * 24 + 1);
+/** A partner loop's length when the plan gives none: 5 s. */
 export const SEEDANCE_LOOP_FRAMES = 121;
 
 /**
@@ -114,7 +134,7 @@ export function assembleSeedancePrompt(film) {
 }
 
 /** The prompt a film is rendered with, by its model. */
-export const filmPrompt = film => (isSeedance(film.model) ? assembleSeedancePrompt(film) : assemblePrompt(film));
+export const filmPrompt = film => (isPartnerFilm(film.model) ? assembleSeedancePrompt(film) : assemblePrompt(film));
 
 /** Every landing sentence the kit has written itself, on either model, then and now. */
 const KIT_LANDINGS = [LANDING, LOOP_LANDING, LAST, LOOP_LAST, ...EARLIER_LANDINGS, ...EARLIER_LANDINGS.map(s => s.replace('Picture 2', 'the last frame'))];

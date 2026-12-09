@@ -647,6 +647,22 @@ stills as any other, and it makes its own dialogue and sound.
   Seedance takes and sixty-four H3 takes stayed at or under 0.31%). The words don't
   cause it, so if the person rejects it, the one retake keeps them
   (`render --only <film> --same-direction`).
+- **HappyWan (`model: happywan`, `happywan-prime`, `happywan-uncensored`, `happywan-prime-uncensored`).**
+  A premium first-and-last-frame option alongside Seedance 2.5 (not covered by
+  Unlimited; paid in Premium Spark) with three key advantages:
+  - **2–45 s continuous takes at fixed 24 fps** (`frames` = seconds × 24 + 1, from `49`
+    to `1081`) with native synchronized audio at the same cost.
+  - **Accepts regular human faces without a likeness consent gate**, making it the clean
+    choice when a real person's face is refused by Seedance.
+  - **Direct 1080p renders** on the same 16:9 / 4:3 / 1:1 / 3:4 / 9:16 shapes (no 480p
+    draft / finalize deadline). Use `happywan-prime` for faster completion;
+    `happywan-uncensored` and `happywan-prime-uncensored` are 18+ opt-in and require
+    `contentFilter: off` in `world.yaml`.
+  - Via `sogni-agent` outside `world.yaml`, HappyWan also supports 480p/720p/1080p,
+    7 ratios including 21:9 up to `2206×946`, up to 50 images / 10 videos / 10 audio
+    (70 total) referenced with plain `Image N` / `Video N` / `Audio N` labels (never
+    mix frame anchors with loose `referenceImageUrls`), and native `referenceTaskType:
+    reference | edit | extend`.
 - **Companion video models via `sogni-agent`.** Outside `world.yaml`'s first-and-last-frame
   pipeline, three newer video models help with trailers, custom cuts and fixes
   (record every call in `node world spend`):

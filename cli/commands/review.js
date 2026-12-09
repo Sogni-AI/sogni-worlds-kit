@@ -277,7 +277,7 @@ function describe(journal) {
   // A Seedance take arrives at its own size (the player fits it to the world's frame); an H3 take at twice its canvas.
   if (journal.delivered) parts.push(`${journal.delivered.width}×${journal.delivered.height}`);
   else if (journal.width && journal.height) parts.push(`${journal.width * 2}×${journal.height * 2}`);
-  if (/^seedance-/.test(journal.model ?? '')) parts.push(journal.model);
+  if (/^(seedance-|happywan(?:-|$))/.test(journal.model ?? '')) parts.push(journal.model);
   // A Seedance take is a 480p draft; the one approved is made again at 1080p, its final.
   if (isDraft(journal)) {
     const lapsed = draftLapsed(journal);

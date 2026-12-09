@@ -93,9 +93,12 @@ Rules that matter even before you open AGENTS.md:
 - A world like a game or a trailer: voices tell it (a call can switch speakers
   line by line), never walls of text; every recurring character gets a character
   sheet before any place is painted. A film MiniMax H3 can't carry (people talking,
-  fast action in order) may opt into Seedance 2.5: premium, not covered by
-  Unlimited, quoted first. Its takes are 480p drafts; only the draft the person
-  approves is made at 1080p, within hours, and they judge that final too.
+  fast action in order, or long continuous takes) may opt into Seedance 2.5
+  (`seedance-2-5`, `seedance-2-5-uncensored`, 4–30 s; 480p drafts finalized at 1080p
+  within hours) or HappyWan (`happywan`, `happywan-prime`, `happywan-uncensored`,
+  `happywan-prime-uncensored`, 2–45 s @ 24 fps, native audio, direct 1080p, accepts
+  real human faces without a likeness gate; uncensored variants require
+  `contentFilter: off`). Both are premium, not covered by Unlimited, quoted first.
 - Companion Sogni models via `sogni-agent` (record every external call in
   `node world spend`, and never edit a still after `ingest`):
   - **Pre-ingest art, cutouts and upscaling (Unlimited):** MOSS-Image SFT (`-m
@@ -115,8 +118,13 @@ Rules that matter even before you open AGENTS.md:
     --upscale-model relayvsr --upscale-resolution 2160`, Unlimited promptless 2×/4×
     to 4K — pass `--upscale-model relayvsr` explicitly), Seedance 2.5 Flash (`-m
     seedance2-5-flash`, Premium Spark 4–30 s at 480p/720p only, no draft mode —
-    `world.yaml` keeps `seedance-2-5` / `seedance-2-5-uncensored`), and Wan 3 (`-m
-    wan3`, `-m wan3-enhanced`, Premium Spark 2–30 s @ 30 fps up to 1080p).
+    `world.yaml` keeps `seedance-2-5` / `seedance-2-5-uncensored`), HappyWan (`-m
+    happywan`, `-m happywan-prime`, and 18+ `-m happywan-uncensored` / `-m
+    happywan-prime-uncensored` with `--no-filter`; Premium Spark 2–45 s @ 24 fps,
+    480p/720p/1080p incl. 21:9 up to `2206×946`, native audio, real human faces
+    without a likeness gate, up to 50 images / 10 videos / 10 audio using plain
+    `Image N`/`Video N`/`Audio N` labels and `referenceTaskType: reference|edit|extend`),
+    and Wan 3 (`-m wan3`, `-m wan3-enhanced`, Premium Spark 2–30 s @ 30 fps up to 1080p).
   - **Voice performance, Foley, stems and dubbing (Premium Spark):** Seed TTS 3.0
     (`--speech -m seed-tts-3-0` — 520 voices, acting notes, 82 inline cues such as
     `[laughs]`/`[chuckles]`/`[whispers]`, SSML, timed captions beside Unlimited

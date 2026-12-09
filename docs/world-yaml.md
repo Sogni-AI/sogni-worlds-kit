@@ -317,7 +317,7 @@ film:
   keyframes:                  # optional: extra stills pinned inside the film
     - { image: keyframes/closer.jpg, frame: 48 }
   pushIn: { at: [0.72, 0.31], zoom: 2 }   # optional, a crossing only: it starts by moving onto this point
-  model: seedance-2-5         # optional: Seedance 2.5 for this film (frames 121 = 5 s); leave it out for H3
+  model: seedance-2-5         # optional: seedance-2-5[-uncensored] (4–30 s) or happywan[-prime|-uncensored|-prime-uncensored] (2–45 s); leave it out for H3
   landing: "…"                # optional: one sentence for how it arrives on Picture 2, in place of the kit's; false for none
   camera: "…"                 # optional, a loop or moment only: its camera, in place of the locked one, back on Picture 1's framing
   allow: {}                   # optional: see below
@@ -329,11 +329,13 @@ the film is rendered from that crop and build puts the push-in in front of it. I
 for a crossing that leaves through a small part of an ordinary picture, and for a map
 dive that stays on H3; where Seedance can be used, a dive from a map is one Seedance
 film from the whole map instead (directing-films.md › A map, and diving into it).
-`model` is `seedance-2-5` or `seedance-2-5-uncensored`, for the shots H3 can't carry:
-premium, paid in tokens even on an Unlimited plan, whole seconds
+`model` is `seedance-2-5` / `seedance-2-5-uncensored` (4–30 s; 480p drafts finalized
+at 1080p) or `happywan` / `happywan-prime` / `happywan-uncensored` /
+`happywan-prime-uncensored` (2–45 s; direct 1080p, accepts real human faces without a
+likeness gate; uncensored variants require `contentFilter: off`), for the shots H3
+can't carry: premium, paid in tokens even on an Unlimited plan, whole seconds
 (`frames` = seconds × 24 + 1), no keyframes, and only on a 16:9, 4:3, 1:1, 3:4 or
-9:16 canvas. Its takes render as 480p drafts; the one the person approves is made at
-1080p from the draft itself (directing-films.md › Seedance 2.5).
+9:16 canvas (directing-films.md › Seedance 2.5).
 
 You write `action` and `sound`. The kit wraps them in the exact document
 MiniMax H3 expects: the alignment line that pins Picture 1 to the first frame
@@ -367,7 +369,8 @@ each rule. In short:
   measured from the top-left.
 - Frames are at 24 fps on the H3 grid: 124 (5.17 s) to 362 (15.08 s) in steps
   of 17. A keyframe's `frame` is 1 to frames − 2. A Seedance film is whole
-  seconds: 97 (4 s), 121 (5 s), 145 (6 s) … 721 (30 s); its loop defaults to 121.
+  seconds: 97 (4 s), 121 (5 s), 145 (6 s) … 721 (30 s); a HappyWan film is whole
+  seconds from 49 (2 s) to 1081 (45 s); either loop defaults to 121.
 - Canvases (the film arrives at twice each side): 3:2 `1152x768`, 16:9
   `1344x768`, 4:3 `1152x864`, 1:1 `992x992`, 3:4 `864x1152`, 2:3 `768x1152`,
   9:16 `768x1344`.

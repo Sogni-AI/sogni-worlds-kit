@@ -292,9 +292,13 @@ Fill in `worlds/<id>/world.yaml` (reference: docs/world-yaml.md; craft:
   change voice (`{ voice: hero, text: … }`): a call or an exchange, each line spoken
   in its own designed voice and captioned with its `label`. Never a wall of text.
 - A film H3 can't carry (people talking to each other, fast action where one thing
-  causes the next) may opt into Seedance 2.5 with `model: seedance-2-5`: premium,
-  not covered by Unlimited. Its takes render as 480p drafts at about a fifth of the
-  price, and only the draft the person approves is made at 1080p (docs/directing-films.md › Seedance 2.5).
+  causes the next) may opt into Seedance 2.5 (`model: seedance-2-5`) or HappyWan
+  (`model: happywan`, `happywan-prime`, `happywan-uncensored`, `happywan-prime-uncensored`):
+  both are premium, not covered by Unlimited. Seedance 2.5 (4–30 s) renders 480p drafts
+  first and finalizes only the approved draft at 1080p; HappyWan (2–45 s, fixed 24 fps,
+  native audio) renders directly at 1080p and accepts real human faces without a likeness
+  consent gate (`happywan-uncensored` / `happywan-prime-uncensored` require `contentFilter: off`;
+  docs/directing-films.md › Seedance 2.5 and HappyWan).
   Where the canvas and budget allow Seedance, a dive from a map into a district is one
   Seedance film from the whole map to the district's street-level still, aimed at a
   landmark the map shows, and the district then sits where the film lands
@@ -596,6 +600,7 @@ docs/project-spending.md). Useful models by workflow:
 | 4K environment concept art & multi-ref plates | `-m seedream-5-5`, `-m seedream-5-5-uncensored` | Premium Spark | Up to 10 `-c` references, up to 4K (`3840×2160` / 8.29 MP) |
 | Structure-guided V2V restyle or moving-mask inpainting | `-m minimax-h3-control --workflow v2v` (`minimax-h3-ref2va-fp8_v2v_controlnet`) | Unlimited | `depth`, `hed`, `mlsd`, `pose`, `inpaint` (plus `canny`); takes `--mask` or moving `--mask-video` straight from `node world track` (SAM 3.1 Video) with `--preserve-unmasked` |
 | Mature reference-to-video scenes (filter off) | `-m minimax-h3-r2v-prism --no-filter`, `-m minimax-h3-r2v-prism-2stage --no-filter` | Unlimited | Requires `--no-filter`; 24 fps with native audio; Two-Stage delivers 1080p/2K; pin climaxes with `--keyframe` |
+| Long 2–45 s clips, real human faces, multi-ref R2V / edit / extend | `-m happywan`, `-m happywan-prime` (`-uncensored`, `-prime-uncensored` with `--no-filter`) | Premium Spark | Opt-in in `world.yaml` (FLF2V direct 1080p, 2–45 s @ 24 fps, native audio at no extra cost, real human faces accepted without a likeness gate) or direct via `sogni-agent` (480p/720p/1080p, 7 ratios incl. 21:9 up to `2206×946`, up to 50 images / 10 videos / 10 audio with plain `Image N`/`Video N`/`Audio N` labels, `referenceTaskType: reference\|edit\|extend`) |
 | Lower-cost 480p/720p Seedance or 30 fps Wan 3 clips | `-m seedance2-5-flash` (`-uncensored`), `-m wan3` (`-m wan3-enhanced`) | Premium Spark | Direct renders via `sogni-agent`: Seedance 2.5 Flash is 4–30 s at **480p/720p only** with no draft mode (so `world.yaml` keeps `seedance-2-5` / `seedance-2-5-uncensored`); Wan 3 is 2–30 s @ 30 fps at 480p/720p/1080p |
 | Video upscale up to 4K (trailers, 1080p Seedance finals) | `--upscale-video <clip> --upscale-model relayvsr --upscale-resolution 2160` | Unlimited | Promptless 2×/4× (`relayvsr_x2_lightx2v_int8_convrot` / `relayvsr_x4_int8_convrot`) up to 2160p; pass `--upscale-model relayvsr` explicitly (omitting it falls back to FlashVSR, which stops at 1440p) |
 | Track & mask moving objects in any video | `--segment-video <clip>` (`sam3_video_segment_fp16`) | Unlimited | Powers `node world track`; outputs lossless binary mask MP4s directly usable as `--mask-video` in MiniMax H3 Control |

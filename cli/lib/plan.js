@@ -15,7 +15,7 @@
 //                           film: { frames, idea, action, sound, keyframes: [{ image, frame }],
 //                                   landing (a sentence, or false; default: the kit's),
 //                                   camera (a loop or moment: locked, or a sentence),
-//                                   model (seedance-2-5 | seedance-2-5-uncensored; default MiniMax H3),
+//                                   model (seedance-2-5 | seedance-2-5-uncensored | happywan | happywan-prime | happywan-uncensored | happywan-prime-uncensored; default MiniMax H3),
 //                                   pushIn: { at: [x, y], zoom, frames } (a crossing only) },
 //                           reveal: { paint, people, zoom, still, seen, line, done,
 //                                     back: { frames, idea, action, sound } }   (a moment that holds on a close look;
@@ -26,7 +26,7 @@ import { existsSync, readFileSync, writeFileSync, renameSync } from 'node:fs';
 import { parseDocument, stringify } from 'yaml';
 import { worldPaths, filmId, loopId, backId } from './paths.js';
 import { LOOP_FRAMES } from './h3.js';
-import { isSeedance, SEEDANCE_LOOP_FRAMES } from './seedance.js';
+import { isPartnerFilm, SEEDANCE_LOOP_FRAMES } from './seedance.js';
 
 export function readPlan(id) {
   const paths = worldPaths(id);
@@ -78,7 +78,7 @@ export function filmsOf(plan) {
   const stillOf = id => placeById(plan, id)?.still;
   for (const place of plan.places) {
     if (place.loop) {
-      const frames = place.loop.frames ?? (isSeedance(place.loop.model) ? SEEDANCE_LOOP_FRAMES : LOOP_FRAMES);
+      const frames = place.loop.frames ?? (isPartnerFilm(place.loop.model) ? SEEDANCE_LOOP_FRAMES : LOOP_FRAMES);
       films.push({ id: loopId(place.id), kind: 'loop', from: place.id, to: place.id, object: null, ...place.loop, frames, first: place.still, last: place.still });
     }
     for (const object of place.objects) {
