@@ -29,12 +29,13 @@
   },
   "devDependencies": {
     "@google/model-viewer": "^4.3.1",
-    "clawhub": "0.24.1",
+    "clawhub": "0.28.0",
     "three": "^0.183.2",
     "typescript": "^7.0.2",
     "vite": "^8.3.1"
   },
   "overrides": {
-    "undici@7": "7.30.1"
+    "undici@7": "7.30.1",
+    "ws@8.21.0": "8.23.2"
   }
 }
