@@ -12,6 +12,7 @@ import { createRequest, filmBilling, takeSpec } from '../cli/commands/render.js'
 import { HAPPYWAN_MODELS, isDraft, isHappywan, isHappywanFrames, isPartnerFilm } from '../cli/lib/seedance.js';
 import { lintPlan } from '../cli/lib/lint.js';
 import { quoteFilm } from '../cli/lib/sogni.js';
+import { premiumSummary } from '../cli/commands/quote.js';
 import { canaryFilms } from '../cli/lib/canary.js';
 import { awaitingFilms } from '../cli/commands/review.js';
 import { buildWorld } from '../cli/commands/build.js';
@@ -159,4 +160,28 @@ test('canary, review, and build handle direct 1080p HappyWan takes without a dra
   const quiet = { step() {}, ok() {}, warn() {}, info() {}, fail() {}, title() {}, next() {}, dim() {} };
   const finished = await buildWorld({ paths, plan, say: quiet });
   assert.deepEqual([finished.films, finished.world.draft, finished.missing.length], [1, undefined, 0]);
+});
+
+test('quote premiumSummary reports HappyWan direct 1080p separately from Seedance drafts/finals', () => {
+  const hwOnly = premiumSummary([
+    { film: 'street-walk', model: 'happywan-prime', paidInTokens: true, spark: 300, usd: 1.5 },
+  ], { covered: true });
+  assert.deepEqual(hwOnly.json, { paidInTokens: { spark: 300, usd: 1.5 }, happywan: { spark: 300, usd: 1.5 } });
+  assert.equal(hwOnly.lines.length, 1);
+  assert.match(hwOnly.lines[0], /1 HappyWan film.*rendered directly at 1080p/);
+  assert.doesNotMatch(hwOnly.lines[0], /Seedance|480p draft/);
+
+  const mixed = premiumSummary([
+    { film: 'cafe-talk', model: 'seedance-2-5', stage: 'draft', paidInTokens: true, spark: 80, usd: 0.4 },
+    { film: 'cafe-talk', model: 'seedance-2-5', stage: 'final', paidInTokens: true, spark: 320, usd: 1.6 },
+    { film: 'street-walk', model: 'happywan', paidInTokens: true, spark: 200, usd: 1.0 },
+  ], { covered: false });
+  assert.deepEqual(mixed.json, {
+    paidInTokens: { spark: 600, usd: 3.0 },
+    seedance: { drafts: { spark: 80, usd: 0.4 }, finals: { spark: 320, usd: 1.6 } },
+    happywan: { spark: 200, usd: 1.0 },
+  });
+  assert.equal(mixed.lines.length, 2);
+  assert.match(mixed.lines[0], /^1 Seedance film/);
+  assert.match(mixed.lines[1], /^1 HappyWan film/);
 });

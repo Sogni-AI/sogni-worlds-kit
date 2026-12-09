@@ -23,6 +23,31 @@ import { filmId } from '../lib/paths.js';
 export const summary = 'Price the films, narration and music still to make (free: nothing is submitted)';
 export const usage = 'node world quote [world] [--all] [--json]';
 
+export function premiumSummary(rows, { covered = false } = {}) {
+  const premium = rows.filter(row => row.paidInTokens);
+  const sum = list => ({ spark: list.reduce((n, row) => n + row.spark, 0), usd: list.reduce((n, row) => n + row.usd, 0) });
+  const seedanceRows = premium.filter(row => isSeedance(row.model));
+  const happywanRows = premium.filter(row => isHappywan(row.model));
+  const drafts = seedanceRows.filter(row => row.stage === 'draft');
+  const finals = seedanceRows.filter(row => row.stage === 'final');
+  const json = premium.length ? {
+    paidInTokens: sum(premium),
+    ...(seedanceRows.length ? { seedance: { drafts: sum(drafts), finals: sum(finals) } } : {}),
+    ...(happywanRows.length ? { happywan: sum(happywanRows) } : {}),
+  } : {};
+  const lines = [];
+  if (seedanceRows.length) {
+    const films = new Set(seedanceRows.map(row => row.film)).size;
+    lines.push(`${films} Seedance film${films === 1 ? '' : 's'}, paid from your token balance${covered ? ' (no Unlimited plan covers Seedance)' : ''}: ${drafts.length ? `${drafts.length} 480p draft${drafts.length === 1 ? '' : 's'}, ${sum(drafts).spark.toFixed(0)} Spark (${usd(sum(drafts).usd)}); ` : ''}${finals.length} 1080p final${finals.length === 1 ? '' : 's'}, ${sum(finals).spark.toFixed(0)} Spark (${usd(sum(finals).usd)}). Each take is a 480p draft; only the draft the person approves is made at 1080p. A retake costs another draft, so retake only after its cause is fixed.`);
+  }
+  if (happywanRows.length) {
+    const films = new Set(happywanRows.map(row => row.film)).size;
+    const hw = sum(happywanRows);
+    lines.push(`${films} HappyWan film${films === 1 ? '' : 's'}, paid from your token balance${covered ? ' (no Unlimited plan covers HappyWan)' : ''}: ${hw.spark.toFixed(0)} Spark (${usd(hw.usd)}), rendered directly at 1080p.`);
+  }
+  return { premium, json, lines };
+}
+
 export async function run(argv) {
   const { values, world } = parse(argv, { all: { type: 'boolean' }, json: { type: 'boolean' } });
   const id = resolveWorldId(world);
@@ -69,13 +94,9 @@ export async function run(argv) {
     // A draft and its final are one film: its seconds count once.
     const total = rows.reduce((sum, row) => ({ spark: sum.spark + row.spark, usd: sum.usd + row.usd, seconds: sum.seconds + (row.stage === 'draft' ? 0 : row.seconds) }), { spark: 0, usd: 0, seconds: 0 });
     const filmCount = new Set(rows.map(row => row.film)).size;
-    // Seedance is a premium model an Unlimited plan does not cover: those rows are paid in tokens whatever the plan.
-    const premium = rows.filter(row => row.paidInTokens);
-    const sum = list => ({ spark: list.reduce((n, row) => n + row.spark, 0), usd: list.reduce((n, row) => n + row.usd, 0) });
-    const premiumTotal = sum(premium);
-    const drafts = premium.filter(row => row.stage === 'draft');
-    const finals = premium.filter(row => row.stage === 'final');
+    // Premium partner models (Seedance, HappyWan) are never covered by an Unlimited plan: paid in tokens whatever the plan.
     const covered = session.billing.mode === 'subscription';
+    const { premium, json: premiumJson, lines: premiumLines } = premiumSummary(rows, { covered });
 
     // Narration (one take per place) and music, priced by Sogni's own estimates.
     const audio = [];
@@ -131,7 +152,7 @@ export async function run(argv) {
       const canary = canaryStatus(plan, paths);
       const canaryRows = rows.filter(row => canary.ids.includes(row.film));
       const canaryTotal = { spark: canaryRows.reduce((sum, row) => sum + row.spark, 0), usd: canaryRows.reduce((sum, row) => sum + row.usd, 0) };
-      console.log(JSON.stringify({ billing: session.billing, covered, rows, total, ...(premium.length ? { paidInTokens: premiumTotal, seedance: { drafts: sum(drafts), finals: sum(finals) } } : {}), audio, audioUsd, canary: { ...canary, total: canaryTotal } }, null, 2));
+      console.log(JSON.stringify({ billing: session.billing, covered, rows, total, ...premiumJson, audio, audioUsd, canary: { ...canary, total: canaryTotal } }, null, 2));
       return 0;
     }
     log.title(`Quote for ${id} — ${canvas.width}×${canvas.height} canvas, delivered at ${canvas.width * 2}×${canvas.height * 2}`);
@@ -149,10 +170,7 @@ export async function run(argv) {
       log.step(`The canary, rendered first (${[...new Set(canaryRows.map(row => row.film))].join(' + ')}): ${spark.toFixed(0)} Spark (${usd(cost)}). The rest waits until the person approves it.`);
     }
     log.info(`Account: ${session.username} · Billing: ${describeBilling(session.billing)}`);
-    if (premium.length) {
-      const films = new Set(premium.map(row => row.film)).size;
-      log.step(`${films} Seedance film${films === 1 ? '' : 's'}, paid from your token balance${covered ? ' (no Unlimited plan covers Seedance)' : ''}: ${drafts.length ? `${drafts.length} 480p draft${drafts.length === 1 ? '' : 's'}, ${sum(drafts).spark.toFixed(0)} Spark (${usd(sum(drafts).usd)}); ` : ''}${finals.length} 1080p final${finals.length === 1 ? '' : 's'}, ${sum(finals).spark.toFixed(0)} Spark (${usd(sum(finals).usd)}). Each take is a 480p draft; only the draft the person approves is made at 1080p. A retake costs another draft, so retake only after its cause is fixed.`);
-    }
+    for (const line of premiumLines) log.step(line);
     if (covered) log.ok(premium.length ? 'Your Unlimited plan covers the MiniMax H3 renders: nothing is charged for them (fair-use limits apply).' : 'Your Unlimited plan covers these renders: nothing is charged (fair-use limits apply).');
     else log.info(`Retakes add to this. An Unlimited plan covers every film instead: ${LINKS.plans}`);
     // After a quote, `next` (quote, then render) moves on to its render step.
