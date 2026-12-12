@@ -1,0 +1,24 @@
+# Sogni Worlds Kit
+
+> Open-source (MIT) kit and agent skill for building interactive, clickable cinematic choose-your-own-adventure worlds using a coding agent (Claude Code, Codex, Hermes), the Sogni Creative Agent Skill, and a Sogni API key.
+
+- Repository: https://github.com/Sogni-AI/sogni-worlds-kit
+- Live Gallery & Demos: https://worlds.sogni.ai
+- Skill Directory: https://www.skills.sh/sogni-ai/sogni-worlds-kit/sogni-worlds
+
+## Start Here (For AI Agents)
+
+- [Sogni Worlds Agent Skill (`skills/sogni-worlds/SKILL.md`)](./skills/sogni-worlds/SKILL.md): Authoritative step-by-step instructions for designing places, hotspots, crossings, narration, music, collectibles, QA, and build/export.
+- [README](./README.md): Quickstart (`npm install`, `npm run dev`), prerequisites, CLI commands (`node world doctor`, `node world setup`, `node world build`), and gallery submission.
+
+## Documentation & Platform Indexes
+
+- [Sogni Worlds Documentation (Markdown)](https://docs.sogni.ai/sogni-world/index.md): Overview of Sogni Worlds on `docs.sogni.ai`.
+- [Sogni Creative Agent Skill](https://github.com/Sogni-AI/sogni-creative-agent-skill): Prerequisite CLI and agent skill (`@sogni-ai/sogni-creative-agent-skill`).
+- [Sogni Documentation Index (docs.sogni.ai/llms.txt)](https://docs.sogni.ai/llms.txt): Full Markdown documentation index for APIs, MCP, SDKs, and models.
+- [Sogni Platform Overview (www.sogni.ai/llms.txt)](https://www.sogni.ai/llms.txt): Products, models, and SuperApps.
+
+## Optional
+
+- [Example World Plans (`examples/`)](./examples/): Complete reference plans behind *The Dream Thread* and *The Long White Cloud*.
+- [How Agents Built Sogni Worlds](https://blog.sogni.ai/blogs/how-agents-built-sogni-world/): Engineering walkthrough on the Sogni Blog.
