@@ -15,7 +15,7 @@
 //                           film: { frames, idea, action, sound, keyframes: [{ image, frame }],
 //                                   landing (a sentence, or false; default: the kit's),
 //                                   camera (a loop or moment: locked, or a sentence),
-//                                   model (seedance-2-5 | seedance-2-5-uncensored | happywan | happywan-prime | happywan-uncensored | happywan-prime-uncensored; default MiniMax H3),
+//                                   model (seedance-2-5 | seedance-2-5-uncensored | seedance-2-6 | seedance-2-6-uncensored | seedance-2-6-flash | seedance-2-6-flash-uncensored | happywan | happywan-prime | happywan-uncensored | happywan-prime-uncensored; default MiniMax H3),
 //                                   pushIn: { at: [x, y], zoom, frames } (a crossing only) },
 //                           reveal: { paint, people, zoom, still, seen, line, done,
 //                                     back: { frames, idea, action, sound } }   (a moment that holds on a close look;

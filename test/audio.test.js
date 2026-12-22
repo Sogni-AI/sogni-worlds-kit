@@ -77,3 +77,31 @@ test('a designed voice is designed on its own sample; a voice without one keeps 
   assert.equal(designedAnchor(paths, 'keeper', { design, sample }).transcript, sample);
   assert.equal(voiceRequest({ voices: { keeper: { design, sample } } }, paths, place).request.referenceText, sample, 'every line is cloned from the in-character recording');
 });
+
+test('speechEstimate uses client.projects.estimateAudioCost with billable characters, fast network, and billingMode', async () => {
+  const { speechEstimate } = await import('../cli/commands/narrate.js');
+  const calls = [];
+  const session = {
+    billing: { tokenType: 'spark', mode: 'subscription' },
+    client: {
+      projects: {
+        estimateAudioCost: async params => {
+          calls.push(params);
+          return { usd: '0.012', token: '2.4' };
+        },
+      },
+    },
+  };
+  const result = await speechEstimate(session, { modelId: 'qwen3_tts_customvoice', positivePrompt: 'Hello world!' });
+  assert.deepEqual(result, { usd: 0.012, token: 2.4 });
+  assert.deepEqual(calls, [{
+    tokenType: 'spark',
+    model: 'qwen3_tts_customvoice',
+    duration: 30,
+    steps: 1,
+    numberOfMedia: 1,
+    characters: 12,
+    network: 'fast',
+    billingMode: 'subscription',
+  }]);
+});

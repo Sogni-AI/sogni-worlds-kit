@@ -17,7 +17,7 @@
 import { existsSync, readdirSync, statSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { readJson, sha256File, writeJson } from './files.js';
-import { ROOT } from './paths.js';
+import { ROOT, worldFile } from './paths.js';
 import { isDraft } from './seedance.js';
 
 export const VERDICTS = ['approved', 'rejected', 'passed'];
@@ -136,7 +136,7 @@ const shaCache = new Map();
 function endShas(paths, film) {
   const sha = relative => {
     if (!relative) return null;
-    const file = join(paths.dir, relative);
+    const file = worldFile(paths, relative, `${film.id ?? 'film'}: still`);
     if (!existsSync(file)) return null;
     const key = `${file}:${statSync(file).mtimeMs}`;
     if (!shaCache.has(key)) shaCache.set(key, sha256File(file));

@@ -50,3 +50,17 @@ export function labelPlacement(spot: Pick<Hotspot, 'at' | 'outline'>): { x: numb
   const centre = Math.min(0.92, Math.max(0.08, (left + right) / 2));
   return top > 0.16 ? { x: centre, y: top, anchor: 'above' } : { x: centre, y: bottom, anchor: 'below' };
 }
+
+/**
+ * Order hotspots largest-outline-first so smaller foreground objects sitting
+ * inside a larger outline are appended later in the DOM and stay clickable.
+ */
+export function sortHotspotsByCoverage<T extends Pick<Hotspot, 'outline' | 'outlineTrack'>>(spots: readonly T[]): T[] {
+  const coverage = (spot: T) => {
+    const outline = spot.outlineTrack
+      ? { width: spot.outlineTrack.width, height: spot.outlineTrack.height, path: spot.outlineTrack.frames.find(Boolean) ?? '' }
+      : spot.outline;
+    return outline ? outlineCoverage(outline) : -1;
+  };
+  return [...spots].sort((a, b) => coverage(b) - coverage(a));
+}

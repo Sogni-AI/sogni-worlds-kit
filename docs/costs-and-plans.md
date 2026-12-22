@@ -39,6 +39,13 @@ Unlimited plan covers it**: those films are paid from the token balance even whe
 the plan pays for everything else, and `node world quote` lists each one's draft
 and final on their own lines. Retake a draft only after its cause is fixed.
 
+**Seedance 2.6 / 2.6 Flash** (`seedance-2-6`, `seedance-2-6-uncensored`,
+`seedance-2-6-flash`, `seedance-2-6-flash-uncensored`, 4–30 s) and **HappyWan**
+(`happywan`, `happywan-prime`, `happywan-uncensored`, `happywan-prime-uncensored`,
+2–45 s) render directly at 1080p with no 480p draft step and are also paid from
+Premium Spark (`node world quote` prices each film at live rates before anything
+is submitted).
+
 **A world**: plan on one loop plus one or two crossings or moments per place, so
 about 2.5 films per place and around $2 of first takes per place. Retakes roughly
 double that: the first version of *The Long White Cloud* rendered 120 takes for
@@ -53,12 +60,14 @@ its 57 films.
 ## Why the Unlimited plan
 
 On a [Sogni Unlimited plan](https://docs.sogni.ai/pricing/unlimited-plan-details/),
-MiniMax H3 (including MiniMax H3 Control and Prism), the LLMs, MiniMax Music 3,
-Qwen3-TTS, SAM 3 / SAM 3.1 Video, RelayVSR, MOSS-Image (+ Steppe 2x), Ming Image
-0.2 Design & Design-Layer, and Kandinsky ImageSR 2.0 are covered within fair use:
-covered renders spend no Spark. Partner/frontier models called through the kit
-or `sogni-agent` (Seedance 2.5 / Flash, Wan 3, GPT Image 2.5 / 2.6, Seedream 5.5
-/ 5.0 Pro, Seed TTS 3.0, Seed Audio 1.5) are billed from Premium Spark.
+MiniMax H3 (including FastH3 Reference, MiniMax H3 Control and Prism), LTX 2.5 &
+LTX 2.3, the LLMs, MiniMax Music 3, Qwen3-TTS, SAM 3 / SAM 3.1 Video, RelayVSR,
+Krea 2 (+ Krea 2 Edit V2), RTX VSR (`rtx_vsr_pro`), MOSS-Image (+ Steppe 2x),
+Ming Image 0.2 Design & Design-Layer, and Kandinsky ImageSR 2.0 are covered
+within fair use: covered renders spend no Spark. Partner/frontier models called
+through the kit or `sogni-agent` (Seedance 2.5 / 2.6 / Flash, HappyWan, Wan 3,
+GPT Image 2.5 / 2.6, Seedream 5.5 / 5.0 Pro, Seed TTS 3.0, Seed Audio 1.5) are
+billed from Premium Spark.
 
 | | Unlimited | Unlimited Pro |
 | --- | --- | --- |

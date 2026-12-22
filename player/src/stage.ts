@@ -14,6 +14,17 @@ import { bufferedFraction, playWithSound, release, setSource, watchStall, whenEn
 import { localOrRemote } from './video-cache';
 import { pick, type Film, type Place, type Quality, type World } from './world';
 
+type SaveDataConnection = EventTarget & { saveData?: boolean };
+
+/** Suppress ambient living-loop autoplay when reduced motion or data saver is active. */
+export function shouldSuppressLoops(): boolean {
+  try {
+    if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return true;
+    if ((navigator as Navigator & { connection?: SaveDataConnection }).connection?.saveData) return true;
+  } catch { /* non-browser or restricted environment */ }
+  return false;
+}
+
 export class Stage {
   readonly frame: HTMLElement;
   readonly overlay: HTMLElement;
@@ -79,6 +90,17 @@ export class Stage {
 
     root.append(backdrop, this.frame);
     setInterval(() => this.sync(), 500);
+    // If reduced motion or data saver is turned on mid-session, stop ambient living-loop playback.
+    const checkLoops = () => {
+      if (shouldSuppressLoops()) {
+        this.deck.stop();
+        if (!this.playing) this.follow(null);
+      }
+    };
+    try {
+      window.matchMedia?.('(prefers-reduced-motion: reduce)').addEventListener?.('change', checkLoops);
+      (navigator as Navigator & { connection?: SaveDataConnection }).connection?.addEventListener?.('change', checkLoops);
+    } catch { /* non-browser or restricted environment */ }
   }
 
   /** The film element in use: the one playing, or holding a close look. */
@@ -101,7 +123,7 @@ export class Stage {
     this.handovers++;
     this.setStill(place);
     this.hideFilm();
-    if (place.loop) await this.deck.start(localOrRemote(pick(place.loop, this.quality)), Boolean(place.loop.fill));
+    if (place.loop && !shouldSuppressLoops()) await this.deck.start(localOrRemote(pick(place.loop, this.quality)), Boolean(place.loop.fill));
     else {
       this.deck.stop();
       this.follow(null);
@@ -115,7 +137,7 @@ export class Stage {
    */
   async play(film: Film, landing: Place) {
     // Get the landing ready while the film plays (in the quality it ends in).
-    const landingLoop = () => (landing.loop ? localOrRemote(pick(landing.loop, this.quality)) : null);
+    const landingLoop = () => (landing.loop && !shouldSuppressLoops() ? localOrRemote(pick(landing.loop, this.quality)) : null);
     const fill = Boolean(landing.loop?.fill);
     await this.roll(film, () => { if (landingLoop()) this.deck.load(landingLoop()!, fill); });
     this.setStill(landing);

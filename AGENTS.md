@@ -227,8 +227,9 @@ and ingest them like photographs:
   `gpt-image-2.6-flare`) or Seedream 5.5 (`seedream-5-5`,
   `seedream-5-5-uncensored`, up to 4K) are available with Premium Spark. If a real
   photo is soft or low-resolution, upscale it *before* `node world ingest` with
-  Kandinsky ImageSR 2.0 (`--upscale <photo> -m kandinsky-imagesr2 --upscale-scale
-  1|2|4`, Unlimited-covered) — never modify a still after `ingest`.
+  RTX VSR (`rtx_vsr_pro`, promptless upscaling through 16K) or Kandinsky ImageSR
+  2.0 (`--upscale <photo> -m kandinsky-imagesr2 --upscale-scale 1|2|4`, both
+  Unlimited-covered) — never modify a still after `ingest`.
 
 Before painting any place, make **one character sheet per recurring character**
 (the same character, full body, front, three-quarter, side and back views on plain
@@ -292,12 +293,17 @@ Fill in `worlds/<id>/world.yaml` (reference: docs/world-yaml.md; craft:
   change voice (`{ voice: hero, text: … }`): a call or an exchange, each line spoken
   in its own designed voice and captioned with its `label`. Never a wall of text.
 - A film H3 can't carry (people talking to each other, fast action where one thing
-  causes the next) may opt into Seedance 2.5 (`model: seedance-2-5`) or HappyWan
-  (`model: happywan`, `happywan-prime`, `happywan-uncensored`, `happywan-prime-uncensored`):
-  both are premium, not covered by Unlimited. Seedance 2.5 (4–30 s) renders 480p drafts
-  first and finalizes only the approved draft at 1080p; HappyWan (2–45 s, fixed 24 fps,
-  native audio) renders directly at 1080p and accepts real human faces without a likeness
-  consent gate (`happywan-uncensored` / `happywan-prime-uncensored` require `contentFilter: off`;
+  causes the next) may opt into Seedance 2.5 (`model: seedance-2-5`,
+  `seedance-2-5-uncensored`), Seedance 2.6 / 2.6 Flash (`model: seedance-2-6`,
+  `seedance-2-6-uncensored`, `seedance-2-6-flash`, `seedance-2-6-flash-uncensored`),
+  or HappyWan (`model: happywan`, `happywan-prime`, `happywan-uncensored`,
+  `happywan-prime-uncensored`): all are premium, not covered by Unlimited. Seedance
+  2.5 (4–30 s) renders 480p drafts first and finalizes only the approved draft at
+  1080p; Seedance 2.6 and 2.6 Flash (4–30 s) render directly at 1080p with no 480p
+  draft step (uncensored variants share Seedance 2.5 Uncensored's one-time consent
+  agreement); HappyWan (2–45 s, fixed 24 fps, native audio) renders directly at
+  1080p and accepts real human faces without a likeness consent gate
+  (`happywan-uncensored` / `happywan-prime-uncensored` require `contentFilter: off`;
   docs/directing-films.md › Seedance 2.5 and HappyWan).
   Where the canvas and budget allow Seedance, a dive from a map into a district is one
   Seedance film from the whole map to the district's street-level still, aimed at a
@@ -591,17 +597,20 @@ docs/project-spending.md). Useful models by workflow:
 
 | Need | `sogni-agent` command / selector | Billing | Notes |
 | --- | --- | --- | --- |
-| Places from imagination / character continuity | `-m krea2_turbo_fp8_scaled`, `-m krea2_identity_edit_v1_2` (`dark_beast_krea2_*` for 18+) | Unlimited | Default painted-world path; up to 2 context pictures for Identity Edit |
+| Places from imagination / character continuity | `-m krea2_turbo_fp8_scaled`, `-m krea2_identity_edit_v1_2`, Krea 2 Edit V2 (`krea2_identity_edit_v2`, `krea2_general_edit_v2`; `dark_beast_krea2_*` for 18+) | Unlimited | Default painted-world path; Krea 2 Edit V2 improves identity and general still edits (before `ingest`) |
 | Layout-controlled concept stills | `-m moss_image_sft_int8_convrot` (`moss_image_sft_dmd8_int8_convrot` 8-step); `-m moss-steppe-2x` | Unlimited | Sharp architecture, maps, experimental JSON layouts, uncensored. Steppe 2x (`moss_image_sft_int8_convrot_steppe_2x`) is **square `1024×1024` / `2048×2048` only** |
 | Native transparent PNGs (icons, badges, decals, overlays) | `-m ming-image-design --transparent` (`ming_image_02_design_int8_convrot`) | Unlimited | Clean RGBA alpha directly from generation without green-screen cleanup |
 | Split finished art into editable RGBA layers | `--decompose-image <file> --layers 6` (`ming_image_02_design_layer_int8_convrot`) | Unlimited | 3–6 layers by count (or 3–8 with `--layer-list` / `--layer-mode boxes`) for posters, parallax or cutouts; quote first with `--quote` |
-| Sharpen a soft photo *before* `ingest` | `--upscale <photo> -m kandinsky-imagesr2 --upscale-scale 1\|2\|4` | Unlimited | Tiled super-res (`x1` enhances at native size, `x2` default, `x4`); never touch stills after `ingest` |
+| Sharpen a soft photo *before* `ingest` | `--upscale <photo> -m rtx_vsr_pro` (up to 16K) or `-m kandinsky-imagesr2 --upscale-scale 1\|2\|4` | Unlimited | Promptless super-res (`rtx_vsr_pro` through 16K; Kandinsky ImageSR 2.0 `x1`/`x2`/`x4`); never touch stills after `ingest` |
 | Dense signage/maps, markup edits, animated GIF teasers | `-m gpt-image-2.6-sunburst`, `-m gpt-image-2.6-flare` | Premium Spark | `--image-markup-url` for annotation-guided still edits; `--output-format gif --image-frame-count 2..16` for loops (GIFs cannot combine with masks/markup) |
 | 4K environment concept art & multi-ref plates | `-m seedream-5-5`, `-m seedream-5-5-uncensored` | Premium Spark | Up to 10 `-c` references, up to 4K (`3840×2160` / 8.29 MP) |
+| Fast reference-to-video scenes (FastH3 Reference) | `minimax-h3-fastvideo-omni-int8_r2v_turbo` / `_2stage` | Unlimited | FastVideo VSA reference-to-video (and Two-Stage 2K) with native audio |
 | Structure-guided V2V restyle or moving-mask inpainting | `-m minimax-h3-control --workflow v2v` (`minimax-h3-ref2va-fp8_v2v_controlnet`) | Unlimited | `depth`, `hed`, `mlsd`, `pose`, `inpaint` (plus `canny`); takes `--mask` or moving `--mask-video` straight from `node world track` (SAM 3.1 Video) with `--preserve-unmasked` |
 | Mature reference-to-video scenes (filter off) | `-m minimax-h3-r2v-prism --no-filter`, `-m minimax-h3-r2v-prism-2stage --no-filter` | Unlimited | Requires `--no-filter`; 24 fps with native audio; Two-Stage delivers 1080p/2K; pin climaxes with `--keyframe` |
+| LTX 2.5 & LTX 2.3 clips (up to 20 s, audio-to-video, voice ID-LoRA) | `ltx25-22b-int8_*`, `ltx23-22b-fp8_*` | Unlimited | Up to 20 s T2V/I2V/A2V/V2V; LTX 2.3 also supports persona voice `referenceAudioIdentity` (LTX 2.5 has no compatible ID-LoRA) |
+| Direct 1080p/4K Seedance 2.6 & 2.6 Flash clips | `seedance-2-6`, `seedance-2-6-flash` (`-uncensored` shares 2.5 consent) | Premium Spark | Opt-in in `world.yaml` (FLF2V direct 1080p, 4–30 s @ 24 fps, no 480p draft mode) or via `sogni-agent` (`2.6` = 720p/1080p/4K; `2.6 Flash` = 480p/720p/1080p) |
 | Long 2–45 s clips, real human faces, multi-ref R2V / edit / extend | `-m happywan`, `-m happywan-prime` (`-uncensored`, `-prime-uncensored` with `--no-filter`) | Premium Spark | Opt-in in `world.yaml` (FLF2V direct 1080p, 2–45 s @ 24 fps, native audio at no extra cost, real human faces accepted without a likeness gate) or direct via `sogni-agent` (480p/720p/1080p, 7 ratios incl. 21:9 up to `2206×946`, up to 50 images / 10 videos / 10 audio with plain `Image N`/`Video N`/`Audio N` labels, `referenceTaskType: reference\|edit\|extend`) |
-| Lower-cost 480p/720p Seedance or 30 fps Wan 3 clips | `-m seedance2-5-flash` (`-uncensored`), `-m wan3` (`-m wan3-enhanced`) | Premium Spark | Direct renders via `sogni-agent`: Seedance 2.5 Flash is 4–30 s at **480p/720p only** with no draft mode (so `world.yaml` keeps `seedance-2-5` / `seedance-2-5-uncensored`); Wan 3 is 2–30 s @ 30 fps at 480p/720p/1080p |
+| Lower-cost 480p/720p Seedance 2.5 Flash or 30 fps Wan 3 clips | `-m seedance2-5-flash` (`-uncensored`), `-m wan3` (`-m wan3-enhanced`) | Premium Spark | Direct renders via `sogni-agent`: Seedance 2.5 Flash is 4–30 s at **480p/720p only** with no draft mode; Wan 3 is 2–30 s @ 30 fps at 480p/720p/1080p |
 | Video upscale up to 4K (trailers, 1080p Seedance finals) | `--upscale-video <clip> --upscale-model relayvsr --upscale-resolution 2160` | Unlimited | Promptless 2×/4× (`relayvsr_x2_lightx2v_int8_convrot` / `relayvsr_x4_int8_convrot`) up to 2160p; pass `--upscale-model relayvsr` explicitly (omitting it falls back to FlashVSR, which stops at 1440p) |
 | Track & mask moving objects in any video | `--segment-video <clip>` (`sam3_video_segment_fp16`) | Unlimited | Powers `node world track`; outputs lossless binary mask MP4s directly usable as `--mask-video` in MiniMax H3 Control |
 | Expressive voice acting with inline cues & `.srt` captions | `--speech -m seed-tts-3-0 --voice-description "…" --speech-captions` | Premium Spark | 520 voices, acting notes, 82 inline cues (`[laughs]`, `[chuckles]`, `[whispers]`), SSML, word/sentence captions; complements Unlimited Qwen3-TTS |

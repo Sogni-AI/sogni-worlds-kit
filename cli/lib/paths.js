@@ -1,5 +1,5 @@
 // Where everything lives. One world = one folder under worlds/<id>/.
-import { existsSync, lstatSync, readdirSync, realpathSync } from 'node:fs';
+import { existsSync, lstatSync, readdirSync, realpathSync, statSync } from 'node:fs';
 import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -118,6 +118,36 @@ export function isInsideWorld(worldDir, relativePath) {
     }
   }
   return true;
+}
+
+/**
+ * Resolve an existing file strictly inside `rootDir`, following symlinks with
+ * realpathSync/lstatSync and rejecting escaping symlinks or dangling links.
+ * Returns `{ ok: true, path, stat }`, `{ ok: false, reason: 'missing' }`, or
+ * `{ ok: false, reason: 'outside' }`.
+ */
+export function resolveContainedFile(rootDir, relativePath) {
+  if (!isInsideWorld(rootDir, relativePath)) return { ok: false, reason: 'outside' };
+  const resolvedRoot = resolve(rootDir);
+  const resolvedTarget = resolve(resolvedRoot, relativePath);
+  let realRoot;
+  try {
+    realRoot = realpathSync(resolvedRoot);
+  } catch {
+    return { ok: false, reason: 'outside' };
+  }
+  try {
+    lstatSync(resolvedTarget);
+  } catch (err) {
+    return { ok: false, reason: err?.code === 'ENOENT' ? 'missing' : 'outside' };
+  }
+  try {
+    const realTarget = realpathSync(resolvedTarget);
+    if (!isStrictlyInside(realRoot, realTarget)) return { ok: false, reason: 'outside' };
+    return { ok: true, path: realTarget, stat: statSync(realTarget) };
+  } catch {
+    return { ok: false, reason: 'outside' };
+  }
 }
 
 /** The absolute path of a file named in world.yaml; throws when it points outside the world. */

@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { existsSync, mkdirSync, readFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import sharp from 'sharp';
 import { buildWorld } from '../cli/commands/build.js';
@@ -229,4 +229,50 @@ test('a film into a close look stops counting once its close look is painted aga
   const takes = listTakes(paths, film.id, undefined, undefined, film);
   assert.equal(takes[0].stale, true);
   assert.equal(approvedTake(takes), null, 'rendered to another picture: no longer approved');
+});
+
+test('build resolves multi-speaker unrecorded narration lines and rejects escaping place.music.file symlinks', async () => {
+  const paths = pathsAt(tempDir('build-narration-music'), 'multi');
+  mkdirSync(paths.stills, { recursive: true });
+  mkdirSync(paths.music, { recursive: true });
+  await sharp({ create: { width: 192, height: 128, channels: 3, background: '#335577' } }).jpeg().toFile(join(paths.stills, 'a.jpg'));
+  await take(paths, 'a-loop', 1, { kind: 'loop', seconds: 2, source: 'testsrc2=size=SIZE:rate=24', verdict: 'approved' });
+
+  const plan = {
+    id: 'multi', title: 'Multi', order: 'linear',
+    voices: {
+      caller: { design: 'low voice', label: 'Caller' },
+      hero: { design: 'clear voice', label: 'Hero' },
+    },
+    music: null,
+    places: [{
+      id: 'a', title: 'Place A', still: 'stills/a.jpg',
+      narration: {
+        voice: 'caller',
+        speaker: 'Fallback',
+        lines: ['Pick up the phone.', { voice: 'hero', text: 'Who is this?' }, { voice: 'unknown', text: 'Stay quiet.' }],
+      },
+      loop: { frames: 124, action: 'x', sound: 'y' },
+      objects: [],
+    }],
+  };
+
+  const result = await buildWorld({ paths, plan, say: quiet });
+  assert.deepEqual(result.issues, []);
+  const world = JSON.parse(readFileSync(join(paths.build, 'world.json'), 'utf8'));
+  assert.deepEqual(world.places[0].narration, {
+    lines: [
+      { text: 'Pick up the phone.', speaker: 'Caller' },
+      { text: 'Who is this?', speaker: 'Hero' },
+      { text: 'Stay quiet.', speaker: 'Fallback' },
+    ],
+  });
+
+  // Escaping symlink in place.music.file is rejected via worldFile().
+  const outside = tempDir('build-outside');
+  const secret = join(outside, 'secret.mp3');
+  writeFileSync(secret, 'not-in-world');
+  symlinkSync(secret, join(paths.music, 'escaped.mp3'));
+  const badPlan = { ...plan, places: [{ ...plan.places[0], music: { file: 'music/escaped.mp3' } }] };
+  await assert.rejects(buildWorld({ paths, plan: badPlan, say: quiet }), /outside worlds\/multi\//);
 });

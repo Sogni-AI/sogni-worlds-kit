@@ -20,6 +20,7 @@ export const MODELS = Object.freeze({
 const PRICES = {
   'deepseek-v4-flash-vision-exp-dspark-1m': [0.35, 2.75],
   'qwen3.6-35b-a3b-gguf-iq4xs': [0.3, 0.9],
+  'qwen4-35b-a3b-gguf-iq4xs': [0.3, 0.9],
 };
 
 /** The SDK refuses inline images larger than this on the long side. */

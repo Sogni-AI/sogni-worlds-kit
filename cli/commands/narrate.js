@@ -322,16 +322,20 @@ async function narrateConversation({ session, plan, paths, place, dir, runs }) {
   }
 }
 
-/**
- * What one place's narration take costs: { usd, token }. Speech bills by
- * characters; the SDK's estimate does not take them yet, so ask the endpoint directly.
- */
+/** What one place's narration take costs: { usd, token }, priced by billable characters via the SDK. */
 export async function speechEstimate(session, request) {
   const { client, billing } = session;
-  const segments = [billing.tokenType, request.modelId, 30, 1, 1].map(encodeURIComponent).join('/');
-  const response = await client.apiClient.socket.get(`/api/v1/job-audio/estimate/${segments}`, { characters: Math.max(1, request.positivePrompt.length) });
-  const quote = response.quote.project;
-  return { usd: Number(quote.costInUSD), token: Number(quote.costInToken) };
+  const quote = await client.projects.estimateAudioCost({
+    tokenType: billing.tokenType,
+    model: request.modelId,
+    duration: 30,
+    steps: 1,
+    numberOfMedia: 1,
+    characters: Math.max(1, request.positivePrompt.length),
+    network: 'fast',
+    billingMode: billing.mode,
+  });
+  return { usd: Number(quote.usd), token: Number(quote.token ?? quote[billing.tokenType]) };
 }
 
 async function speechQuote(session, request) {

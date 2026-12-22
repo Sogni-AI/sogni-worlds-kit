@@ -42,9 +42,9 @@ and its film back).
 
 Every film uses one model and one mode unless it asks for another: **MiniMax H3,
 FastH3 first-and-last-frame, two-stage** (`minimax-h3-fastvideo-int8_flf2v_turbo_2stage`).
-The kit sets this for you. A film H3 can't carry may opt into Seedance 2.5, in the
-same first-and-last-frame mode (below, › Seedance 2.5); no other model or mode is
-offered, on purpose.
+The kit sets this for you. A film H3 can't carry may opt into Seedance 2.5,
+Seedance 2.6 / 2.6 Flash, or HappyWan, in the same first-and-last-frame mode
+(below, › Seedance 2.5); no other model or mode is offered, on purpose.
 
 - **First-and-last-frame (FLF)** pins frame 0 to the start picture and the final
   frame to the end picture. It is the only mode that guarantees a crossing starts
@@ -647,6 +647,17 @@ stills as any other, and it makes its own dialogue and sound.
   Seedance takes and sixty-four H3 takes stayed at or under 0.31%). The words don't
   cause it, so if the person rejects it, the one retake keeps them
   (`render --only <film> --same-direction`).
+- **Seedance 2.6 & 2.6 Flash (`model: seedance-2-6`, `seedance-2-6-uncensored`,
+  `seedance-2-6-flash`, `seedance-2-6-flash-uncensored`).** Opt-in FLF2V partner
+  models alongside Seedance 2.5 (4–30 s @ 24 fps, `frames` = seconds × 24 + 1,
+  same 16:9 / 4:3 / 1:1 / 3:4 / 9:16 canvas shapes, native dialogue and sound,
+  Premium Spark billing). Unlike Seedance 2.5, Seedance 2.6 and 2.6 Flash have
+  **no 480p draft / finalize mode**: the kit renders takes directly at 1080p
+  (and approves them in one step). Via `sogni-agent` outside `world.yaml`,
+  Seedance 2.6 supports 720p / 1080p / 4K and Seedance 2.6 Flash supports
+  480p / 720p / 1080p. `seedance-2-6-uncensored` and
+  `seedance-2-6-flash-uncensored` share the same one-time likeness and consent
+  agreement as `seedance-2-5-uncensored` (code 4103).
 - **HappyWan (`model: happywan`, `happywan-prime`, `happywan-uncensored`, `happywan-prime-uncensored`).**
   A premium first-and-last-frame option alongside Seedance 2.5 (not covered by
   Unlimited; paid in Premium Spark) with three key advantages:
@@ -664,13 +675,19 @@ stills as any other, and it makes its own dialogue and sound.
     mix frame anchors with loose `referenceImageUrls`), and native `referenceTaskType:
     reference | edit | extend`.
 - **Companion video models via `sogni-agent`.** Outside `world.yaml`'s first-and-last-frame
-  pipeline, three newer video models help with trailers, custom cuts and fixes
+  pipeline, companion video models help with trailers, custom cuts and fixes
   (record every call in `node world spend`):
+  - **FastH3 Reference** (`minimax-h3-fastvideo-omni-int8_r2v_turbo` / `_2stage`,
+    covered by Unlimited): fast reference-to-video (and Two-Stage 2K) with native
+    audio.
+  - **LTX 2.5 & LTX 2.3** (`ltx25-22b-int8_*`, `ltx23-22b-fp8_*`, covered by
+    Unlimited): up to 20 s T2V / I2V / A2V / V2V; LTX 2.3 also supports persona
+    voice `referenceAudioIdentity`.
   - **Seedance 2.5 Flash** (`-m seedance2-5-flash`, `-m seedance2-5-flash-uncensored`;
     SDK IDs `seedance-2-5-flash`, `seedance-2-5-flash-uncensored`; Premium Spark):
     faster, lower-cost 4–30 s direct renders at **480p or 720p** (no 1080p/4K and
-    no draft mode, so `world.yaml` films stay on `seedance-2-5` /
-    `seedance-2-5-uncensored`).
+    no draft mode; for 1080p direct Flash in `world.yaml`, use `seedance-2-6-flash`
+    or `seedance-2-6-flash-uncensored`).
   - **MiniMax H3 Control** (`-m minimax-h3-control --workflow v2v`, worker ID
     `minimax-h3-ref2va-fp8_v2v_controlnet`, covered by Unlimited): structure-guided
     V2V restyling (`depth`, `hed`, `mlsd`, `pose`, `canny`) and masked inpainting

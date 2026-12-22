@@ -5,17 +5,22 @@
 // hides them all, and another brings them back. The label is a button too, and
 // a small outline gets an invisible finger-sized margin so it is as easy to hit
 // as a big one.
-import { labelPlacement, outlineCoverage, SMALL_OUTLINE } from './geometry';
+import { labelPlacement, outlineCoverage, SMALL_OUTLINE, sortHotspotsByCoverage } from './geometry';
 import { el } from './stage';
 import type { Hotspot, Place, World } from './world';
 
 const SVG = 'http://www.w3.org/2000/svg';
 
+type FrameVideo = HTMLVideoElement & {
+  requestVideoFrameCallback?: (callback: (now: DOMHighResTimeStamp, metadata: { mediaTime: number }) => void) => number;
+  cancelVideoFrameCallback?: (handle: number) => void;
+};
+
 export class Hotspots {
   private readonly layer: HTMLElement;
   /** The visitor hid the labels in this place by clicking the open picture. */
   private labelsHidden = false;
-  private animation = 0;
+  private stopTracking?: () => void;
   private loopVideo: () => HTMLVideoElement | null = () => null;
 
   /** Follow the visible loop element, including the handoff to its next lap. */
@@ -75,16 +80,21 @@ export class Hotspots {
   }
 
   render(place: Place) {
-    cancelAnimationFrame(this.animation);
+    this.stopTracking?.();
+    this.stopTracking = undefined;
     this.layer.replaceChildren();
     const tracks: { track: NonNullable<Hotspot['outlineTrack']>; paths: SVGPathElement[]; frame: number }[] = [];
-    for (const spot of place.hotspots) {
+    for (const spot of sortHotspotsByCoverage(place.hotspots)) {
       const group = el('div', 'hotspot');
       const light = (on: boolean) => group.classList.toggle('lit', on);
 
       const clickable = (target: Element) => {
-        target.addEventListener('pointerenter', () => light(true));
-        target.addEventListener('pointerleave', () => light(false));
+        target.addEventListener('pointerenter', event => {
+          if ((event as PointerEvent).pointerType === 'mouse') light(true);
+        });
+        target.addEventListener('pointerleave', event => {
+          if ((event as PointerEvent).pointerType === 'mouse') light(false);
+        });
         target.addEventListener('click', event => {
           event.stopPropagation();
           this.onGo(spot);
@@ -138,25 +148,71 @@ export class Hotspots {
     this.setLabels(true);
     requestAnimationFrame(() => this.keepClear());
     if (tracks.length) {
-      const tick = () => {
-        if (this.layer.hidden) return;
-        const time = this.loopVideo()?.currentTime ?? 0;
+      let active = true;
+      let rafHandle = 0;
+      let vfcHandle = 0;
+      let watched: FrameVideo | null = null;
+
+      const cancelVfc = () => {
+        if (watched && vfcHandle) watched.cancelVideoFrameCallback?.(vfcHandle);
+        vfcHandle = 0;
+        watched = null;
+      };
+
+      const applyTime = (time: number) => {
+        const t = Number.isFinite(time) ? time : 0;
         for (const item of tracks) {
-          const frame = Math.min(item.track.frames.length - 1,
-            Math.max(0, Math.floor((Number.isFinite(time) ? time : 0) * item.track.fps + 1e-6)));
+          const frame = Math.min(item.track.frames.length - 1, Math.max(0, Math.round(t * item.track.fps)));
           if (frame !== item.frame) {
             for (const path of item.paths) path.setAttribute('d', item.track.frames[frame] ?? '');
             item.frame = frame;
           }
         }
-        this.animation = requestAnimationFrame(tick);
       };
-      this.animation = requestAnimationFrame(tick);
+
+      const onVideoFrame = (_now: DOMHighResTimeStamp, metadata: { mediaTime: number }) => {
+        if (!active || this.layer.hidden) return;
+        vfcHandle = 0;
+        const current = this.loopVideo() as FrameVideo | null;
+        if (current !== watched) {
+          cancelVfc();
+          return;
+        }
+        applyTime(metadata.mediaTime);
+        if (watched?.requestVideoFrameCallback) {
+          vfcHandle = watched.requestVideoFrameCallback(onVideoFrame);
+        }
+      };
+
+      const tick = () => {
+        if (!active || this.layer.hidden) return;
+        const current = this.loopVideo() as FrameVideo | null;
+        if (current?.requestVideoFrameCallback) {
+          if (current !== watched) {
+            cancelVfc();
+            watched = current;
+            applyTime(current.currentTime);
+            vfcHandle = current.requestVideoFrameCallback(onVideoFrame);
+          }
+        } else {
+          cancelVfc();
+          applyTime(current?.currentTime ?? 0);
+        }
+        rafHandle = requestAnimationFrame(tick);
+      };
+
+      rafHandle = requestAnimationFrame(tick);
+      this.stopTracking = () => {
+        active = false;
+        cancelAnimationFrame(rafHandle);
+        cancelVfc();
+      };
     }
   }
 
   hide() {
-    cancelAnimationFrame(this.animation);
+    this.stopTracking?.();
+    this.stopTracking = undefined;
     this.layer.hidden = true;
   }
 

@@ -95,36 +95,48 @@ Rules that matter even before you open AGENTS.md:
   sheet before any place is painted. A film MiniMax H3 can't carry (people talking,
   fast action in order, or long continuous takes) may opt into Seedance 2.5
   (`seedance-2-5`, `seedance-2-5-uncensored`, 4–30 s; 480p drafts finalized at 1080p
-  within hours) or HappyWan (`happywan`, `happywan-prime`, `happywan-uncensored`,
-  `happywan-prime-uncensored`, 2–45 s @ 24 fps, native audio, direct 1080p, accepts
-  real human faces without a likeness gate; uncensored variants require
-  `contentFilter: off`). Both are premium, not covered by Unlimited, quoted first.
+  within hours), Seedance 2.6 / 2.6 Flash (`seedance-2-6`, `seedance-2-6-uncensored`,
+  `seedance-2-6-flash`, `seedance-2-6-flash-uncensored`, 4–30 s; direct 1080p, no
+  480p draft step; uncensored variants share Seedance 2.5 Uncensored's one-time
+  consent agreement), or HappyWan (`happywan`, `happywan-prime`,
+  `happywan-uncensored`, `happywan-prime-uncensored`, 2–45 s @ 24 fps, native
+  audio, direct 1080p, accepts real human faces without a likeness gate; uncensored
+  variants require `contentFilter: off`). All are premium, not covered by Unlimited,
+  quoted first.
 - Companion Sogni models via `sogni-agent` (record every external call in
   `node world spend`, and never edit a still after `ingest`):
-  - **Pre-ingest art, cutouts and upscaling (Unlimited):** MOSS-Image SFT (`-m
-    moss_image_sft_int8_convrot`, uncensored layout-controlled plates; `-m
+  - **Pre-ingest art, cutouts and upscaling (Unlimited):** Krea 2 Edit V2
+    (`krea2_identity_edit_v2`, `krea2_general_edit_v2`, and 18+ `dark_beast_krea2_identity_edit_v2` /
+    `dark_beast_krea2_general_edit_v2` for identity/general still edits), MOSS-Image
+    SFT (`-m moss_image_sft_int8_convrot`, uncensored layout-controlled plates; `-m
     moss-steppe-2x` is square `1024×1024`/`2048×2048` only), Ming Image 0.2 Design
     (`-m ming-image-design --transparent` for native RGBA badges/icons/overlays),
     Ming Image 0.2 Design-Layer (`--decompose-image <file> --layers 6` for editable
-    RGBA layers), and Kandinsky ImageSR 2.0 (`--upscale <photo> -m
+    RGBA layers), RTX VSR (`rtx_vsr_pro`, promptless image upscaling through 16K
+    *before* `ingest`), and Kandinsky ImageSR 2.0 (`--upscale <photo> -m
     kandinsky-imagesr2 --upscale-scale 1|2|4` *before* `ingest`). **Premium Spark:**
     GPT Image 2.6 Sunburst/Flare (`--image-markup-url` edits, `--output-format gif`
     teasers) and Seedream 5.5 (`-m seedream-5-5`, `-uncensored`, up to 4K).
-  - **Video restyling, moving masks and upscaling:** MiniMax H3 Control (`-m
-    minimax-h3-control --workflow v2v`, Unlimited — `depth`/`hed`/`mlsd`/`pose`/
-    `inpaint`; accepts lossless moving `--mask-video` MP4s straight from `node
-    world track` / SAM 3.1 Video), MiniMax H3 Prism (`-m minimax-h3-r2v-prism
-    --no-filter`, Unlimited mature R2V), RelayVSR (`--upscale-video <clip>
-    --upscale-model relayvsr --upscale-resolution 2160`, Unlimited promptless 2×/4×
-    to 4K — pass `--upscale-model relayvsr` explicitly), Seedance 2.5 Flash (`-m
-    seedance2-5-flash`, Premium Spark 4–30 s at 480p/720p only, no draft mode —
-    `world.yaml` keeps `seedance-2-5` / `seedance-2-5-uncensored`), HappyWan (`-m
-    happywan`, `-m happywan-prime`, and 18+ `-m happywan-uncensored` / `-m
-    happywan-prime-uncensored` with `--no-filter`; Premium Spark 2–45 s @ 24 fps,
-    480p/720p/1080p incl. 21:9 up to `2206×946`, native audio, real human faces
-    without a likeness gate, up to 50 images / 10 videos / 10 audio using plain
-    `Image N`/`Video N`/`Audio N` labels and `referenceTaskType: reference|edit|extend`),
-    and Wan 3 (`-m wan3`, `-m wan3-enhanced`, Premium Spark 2–30 s @ 30 fps up to 1080p).
+  - **Video restyling, moving masks and upscaling:** FastH3 Reference
+    (`minimax-h3-fastvideo-omni-int8_r2v_turbo` / `_2stage`, Unlimited fast
+    reference-to-video), MiniMax H3 Control (`-m minimax-h3-control --workflow v2v`,
+    Unlimited — `depth`/`hed`/`mlsd`/`pose`/`inpaint`; accepts lossless moving
+    `--mask-video` MP4s straight from `node world track` / SAM 3.1 Video), MiniMax
+    H3 Prism (`-m minimax-h3-r2v-prism --no-filter`, Unlimited mature R2V), LTX 2.5
+    & LTX 2.3 (`ltx25-22b-int8_*`, `ltx23-22b-fp8_*`, Unlimited up to 20 s; LTX 2.3
+    also supports voice/persona ID-LoRA `referenceAudioIdentity`), RelayVSR
+    (`--upscale-video <clip> --upscale-model relayvsr --upscale-resolution 2160`,
+    Unlimited promptless 2×/4× to 4K — pass `--upscale-model relayvsr` explicitly),
+    Seedance 2.6 / 2.6 Flash (`seedance-2-6` 720p/1080p/4K; `seedance-2-6-flash`
+    480p/720p/1080p; direct 1080p in `world.yaml`, no draft mode) & Seedance 2.5
+    Flash (`-m seedance2-5-flash`, Premium Spark 4–30 s at 480p/720p only, no draft
+    mode), HappyWan (`-m happywan`, `-m happywan-prime`, and 18+ `-m
+    happywan-uncensored` / `-m happywan-prime-uncensored` with `--no-filter`;
+    Premium Spark 2–45 s @ 24 fps, 480p/720p/1080p incl. 21:9 up to `2206×946`,
+    native audio, real human faces without a likeness gate, up to 50 images / 10
+    videos / 10 audio using plain `Image N`/`Video N`/`Audio N` labels and
+    `referenceTaskType: reference|edit|extend`), and Wan 3 (`-m wan3`, `-m
+    wan3-enhanced`, Premium Spark 2–30 s @ 30 fps up to 1080p).
   - **Voice performance, Foley, stems and dubbing (Premium Spark):** Seed TTS 3.0
     (`--speech -m seed-tts-3-0` — 520 voices, acting notes, 82 inline cues such as
     `[laughs]`/`[chuckles]`/`[whispers]`, SSML, timed captions beside Unlimited

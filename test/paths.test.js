@@ -3,7 +3,12 @@ import assert from 'node:assert/strict';
 import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { isInsideWorld, worldFile } from '../cli/lib/paths.js';
+import { isInsideWorld, resolveContainedFile, worldFile } from '../cli/lib/paths.js';
+import { deliveryIssues } from '../cli/lib/delivery.js';
+import { previewLoop } from '../cli/lib/preview.js';
+import { exportWorld } from '../cli/commands/export.js';
+import { listTakes } from '../cli/lib/takes.js';
+import { writeJson } from '../cli/lib/files.js';
 
 function makeTempPair(t) {
   const base = mkdtempSync(join(tmpdir(), 'worlds-paths-test-'));
@@ -59,4 +64,39 @@ test('isInsideWorld rejects a dangling symlink and admits an in-world symlink', 
 
   assert.equal(isInsideWorld(worldDir, 'stills/dangling.jpg'), false);
   assert.equal(isInsideWorld(worldDir, 'stills/alias.jpg'), true);
+});
+
+test('resolveContainedFile, deliveryIssues, previewLoop, exportWorld, and listTakes reject escaping and dangling symlinks', async (t) => {
+  const { worldDir, outsideDir, secret } = makeTempPair(t);
+  const buildDir = join(worldDir, 'build');
+  mkdirSync(join(buildDir, 'stills'), { recursive: true });
+  mkdirSync(join(buildDir, 'films'), { recursive: true });
+  symlinkSync(secret, join(buildDir, 'stills', 'escaped.webp'));
+  symlinkSync(join(outsideDir, 'missing.mp4'), join(buildDir, 'films', 'dangling.mp4'));
+
+  assert.deepEqual(resolveContainedFile(buildDir, 'stills/escaped.webp'), { ok: false, reason: 'outside' });
+  assert.deepEqual(resolveContainedFile(buildDir, 'films/dangling.mp4'), { ok: false, reason: 'outside' });
+  assert.deepEqual(resolveContainedFile(buildDir, 'stills/not-there.webp'), { ok: false, reason: 'missing' });
+
+  const world = {
+    format: 'sogni-world@1', id: 'demo', title: 'Demo', aspect: { width: 192, height: 128 }, start: 'a',
+    places: [{ id: 'a', title: 'A', still: 'stills/escaped.webp', loop: { src: 'films/dangling.mp4' }, hotspots: [] }],
+  };
+  const { issues } = await deliveryIssues(world, buildDir);
+  assert.ok(issues.some(i => i.includes('stills/escaped.webp') && /outside/.test(i)), issues.join('; '));
+  assert.ok(issues.some(i => i.includes('films/dangling.mp4') && /outside/.test(i)), issues.join('; '));
+
+  const preview = await previewLoop(world, buildDir);
+  assert.equal(preview.preview, null);
+  assert.match(preview.why, /outside/);
+
+  writeJson(join(buildDir, 'world.json'), world);
+  const out = join(worldDir, 'dist-out');
+  await assert.rejects(exportWorld({ paths: { id: 'demo', dir: worldDir, build: buildDir }, out }), /outside/);
+
+  // listTakes rejects a film whose still is a symlink escaping the world folder.
+  symlinkSync(secret, join(worldDir, 'stills', 'evil.jpg'));
+  mkdirSync(join(worldDir, 'renders', 'a-loop'), { recursive: true });
+  writeJson(join(worldDir, 'renders', 'a-loop', 'take-1.json'), { status: 'completed', sha256: 'abc' });
+  assert.throws(() => listTakes({ id: 'demo', dir: worldDir, renders: join(worldDir, 'renders'), review: join(worldDir, 'review') }, 'a-loop', {}, {}, { id: 'a-loop', first: 'stills/evil.jpg', last: 'stills/evil.jpg' }), /outside worlds\/demo\//);
 });

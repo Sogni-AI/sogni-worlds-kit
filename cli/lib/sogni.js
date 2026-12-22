@@ -24,8 +24,8 @@ export const REFUSALS = {
   4089: 'your Unlimited plan’s monthly fair-use capacity on the Fast network is used up. It resets on your billing date; Premium Spark keeps the Fast lane open meanwhile',
   4088: 'this model needs Premium Spark, an Unlimited plan or SOGNI; free Spark cannot pay for it',
   4100: 'no worker serving this model can pin keyframes yet; render without keyframes or try again later',
-  4103: 'Seedance 2.5 Uncensored needs its one-time likeness and consent agreement accepted on this account first: open Seedance 2.5 Uncensored once in a Sogni app (app.sogni.ai), accept it, then render again',
-  5061: 'the video provider’s content policy refused this film, and nothing was charged. If the film is what the person asked for, render it on seedance-2-5-uncensored or happywan / happywan-uncensored (HappyWan accepts real faces without a likeness gate) with the same words, never with softened ones (docs/directing-films.md › Seedance 2.5)',
+  4103: 'Seedance Uncensored (seedance-2-5-uncensored, seedance-2-6-uncensored, seedance-2-6-flash-uncensored) needs its shared one-time likeness and consent agreement accepted on this account first: open Seedance 2.5 or 2.6 Uncensored once in a Sogni app (app.sogni.ai), accept it, then render again',
+  5061: 'the video provider’s content policy refused this film, and nothing was charged. If the film is what the person asked for, render it on seedance-2-6-uncensored / seedance-2-6-flash-uncensored / seedance-2-5-uncensored or happywan / happywan-uncensored (HappyWan accepts real faces without a likeness gate) with the same words, never with softened ones (docs/directing-films.md › Seedance 2.5)',
 };
 
 export function sdkVersion() {

@@ -5,7 +5,7 @@ import { parse } from '../index.js';
 import { log } from '../lib/log.js';
 import { nextStep } from './status.js';
 import { readPlan, filmsOf } from '../lib/plan.js';
-import { resolveWorldId, shown } from '../lib/paths.js';
+import { resolveWorldId, shown, worldFile } from '../lib/paths.js';
 import { writeJson, sha256File } from '../lib/files.js';
 import { listTakes } from '../lib/takes.js';
 import { contactSheet, screenTake } from '../lib/screen.js';
@@ -118,7 +118,7 @@ export async function run(argv) {
 
 function stillAt(paths, relative) {
   if (!relative) return null;
-  const path = join(paths.dir, relative);
+  const path = worldFile(paths, relative, 'still');
   return existsSync(path) ? path : null;
 }
 

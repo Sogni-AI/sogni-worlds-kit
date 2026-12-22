@@ -7,7 +7,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { spawn } from 'node:child_process';
 import { join } from 'node:path';
 import { parse } from '../index.js';
-import { shown, worldPaths, filmId, loopId } from '../lib/paths.js';
+import { shown, worldPaths, filmId, loopId, worldFile } from '../lib/paths.js';
 import { endsSeen, filmsOf, readPlan, writePlan } from '../lib/plan.js';
 import { lintPlan, lintViews } from '../lib/lint.js';
 import { readJson, writeJson } from '../lib/files.js';
@@ -119,7 +119,7 @@ export async function run(argv) {
     await Promise.all(plan.places.map(async place => {
       if (state.look[place.id]) return;
       log.step(`Looking at ${place.id}`);
-      state.look[place.id] = await lookAt(llm, { stillPath: join(paths.dir, place.still), story: storyOf(place), about: brief.about });
+      state.look[place.id] = await lookAt(llm, { stillPath: worldFile(paths, place.still, `places.${place.id}.still`), story: storyOf(place), about: brief.about });
       save();
     }));
     plan.places.forEach((place, i) => doc.setIn(['places', i, 'seen'], state.look[place.id].seen));
@@ -168,7 +168,7 @@ export async function run(argv) {
         };
       }),
     };
-    const stills = Object.fromEntries(plan.places.map(p => [p.id, join(paths.dir, p.still)]));
+    const stills = Object.fromEntries(plan.places.map(p => [p.id, worldFile(paths, p.still, `places.${p.id}.still`)]));
     state.places ??= {};
     for (const [index, place] of context.places.entries()) {
       if (state.places[place.id]) { place.titleWritten = state.places[place.id].answer.title; place.beats = beatsOf(state.places[place.id].answer); continue; }
@@ -303,7 +303,7 @@ export async function run(argv) {
         await reveals([id, '--pick', key, String(choice.n)]);
         ({ doc, plan } = readPlan(id));
         const pi = plan.places.findIndex(p => p.id === place.id), oi = plan.places[pi].objects.findIndex(o => o.id === object.id);
-        const look = await lookAt(llm, { stillPath: join(paths.dir, plan.places[pi].objects[oi].reveal.still), story: object.reveal.paint, about: brief.about });
+        const look = await lookAt(llm, { stillPath: worldFile(paths, plan.places[pi].objects[oi].reveal.still, `places.${place.id}.objects.${object.id}.reveal.still`), story: object.reveal.paint, about: brief.about });
         doc.setIn(['places', pi, 'objects', oi, 'reveal', 'seen'], look.seen);
         writePlan(id, doc);
         log.ok(`${key}: candidate ${choice.n} (${choice.why})`);
@@ -463,7 +463,7 @@ async function retake({ llm, id, paths, film, state, mature }) {
   const object = film.object ? place.objects.find(o => o.id === film.object) : null;
   const { diagnosis, film: next } = await rewriteFilm(llm, {
     film, label: object?.label, hint: object?.hint, target: object?.target ?? '', objectId: object?.id ?? '', reasons, marks,
-    fromStill: join(paths.dir, film.first), toStill: join(paths.dir, film.last), ...endsSeen(plan, film), mature,
+    fromStill: worldFile(paths, film.first, `${film.id}: still`), toStill: worldFile(paths, film.last, `${film.id}: still`), ...endsSeen(plan, film), mature,
   });
   const at = film.kind === 'loop' ? ['places', pi, 'loop']
     : ['places', pi, 'objects', place.objects.indexOf(object), ...(film.kind === 'back' ? ['reveal', 'back'] : ['film'])];
@@ -487,6 +487,7 @@ export { loopId };
 const MODEL_NAMES = {
   'deepseek-v4-flash-vision-exp-dspark-1m': 'DeepSeek V4 Flash',
   'qwen3.6-35b-a3b-gguf-iq4xs': 'Qwen 3.6',
+  'qwen4-35b-a3b-gguf-iq4xs': 'Qwen 4',
 };
 const modelName = id => MODEL_NAMES[id] ?? id;
 

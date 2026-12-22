@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { parse } from '../index.js';
 import { log } from '../lib/log.js';
 import { readPlan } from '../lib/plan.js';
-import { resolveWorldId, shown, filmId } from '../lib/paths.js';
+import { resolveWorldId, shown, filmId, worldFile } from '../lib/paths.js';
 import { readJson, writeJson, sha256 } from '../lib/files.js';
 import { connect } from '../lib/sogni.js';
 import { cutoutOf, figureFiles, figureModels, FIGURE_MODELS, FIGURE_QUALITY, headNoun, matteJob, meshJob, plateContext, plateJob, platePrompt } from '../lib/figures.js';
@@ -73,9 +73,11 @@ export async function run(argv) {
         continue;
       }
       // The lossless original when there is one: the crop is what the plate is drawn from.
-      const photo = place.photo && existsSync(join(paths.dir, place.photo)) ? join(paths.dir, place.photo) : null;
-      const source = photo ?? join(paths.dir, place.still);
-      const closeLook = !object.goes && object.reveal?.still && existsSync(join(paths.dir, object.reveal.still)) ? join(paths.dir, object.reveal.still) : null;
+      const photoPath = place.photo ? worldFile(paths, place.photo, `places.${place.id}.photo`) : null;
+      const photo = photoPath && existsSync(photoPath) ? photoPath : null;
+      const source = photo ?? worldFile(paths, place.still, `places.${place.id}.still`);
+      const closeLookPath = !object.goes && object.reveal?.still ? worldFile(paths, object.reveal.still, `places.${place.id}.objects.${object.id}.reveal.still`) : null;
+      const closeLook = closeLookPath && existsSync(closeLookPath) ? closeLookPath : null;
       const noun = object.figureNoun ?? headNoun(object.target || object.label);
       const prompt = platePrompt(object.figureLook ?? object.target ?? object.figureName ?? noun, { closeLook: Boolean(closeLook) });
       const receipt = { key, place: place.id, object: object.id, label: object.label, noun, source: shown(source), sourceSha256: sha256(readFileSync(source)), maskSha256: sha256(readFileSync(mask)),

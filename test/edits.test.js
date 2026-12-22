@@ -1,6 +1,6 @@
 import { mock, test } from 'node:test';
 import assert from 'node:assert/strict';
-import { EDIT_MODELS, edit, editBillingMode, editModel, PREMIUM_QUALITY } from '../cli/lib/paint.js';
+import { EDIT_MODELS, PAINT_MODELS, PAINT_SIZES, edit, editBillingMode, editModel, paint, PREMIUM_QUALITY } from '../cli/lib/paint.js';
 import { figureModels } from '../cli/lib/figures.js';
 import { lintPlan } from '../cli/lib/lint.js';
 
@@ -84,4 +84,27 @@ test('lint checks mature, edits and a close look\'s people', () => {
   const revealErrors = reveal => lintPlan(withReveal(reveal), { dir: '/nowhere' }, { checkFiles: false }).filter(f => f.level === 'error' && f.where.includes('reveal')).map(f => f.message);
   assert.deepEqual(revealErrors({ paint: 'She turns to you.', people: true, line: 'x' }), []);
   assert.ok(revealErrors({ paint: 'She turns to you.', people: 'yes', line: 'x' }).some(m => /people is true/.test(m)));
+});
+
+test('paint reads model default steps via getModelOptions and PAINT_SIZES covers 3:4 and 2:3 canvases', async () => {
+  assert.deepEqual(PAINT_SIZES['864x1152'], [864, 1152]);
+  assert.deepEqual(PAINT_SIZES['768x1152'], [768, 1152]);
+
+  const session = fakeSession({
+    mode: 'subscription',
+    options: {
+      [PAINT_MODELS.darkText]: { steps: { default: 16 }, guidance: { default: 3.5 }, sampler: { default: 'euler' }, scheduler: { default: 'simple' } },
+    },
+  });
+  const { modelId } = await paint(session, { prompt: 'dark corridor', width: 864, height: 1152, dark: true });
+  assert.equal(modelId, PAINT_MODELS.darkText);
+  assert.equal(session.created[0].steps, 16, 'Dark Beast Krea 2 T2I uses its 16-step model default instead of hardcoded 8');
+  assert.equal(session.created[0].guidance, 3.5);
+  assert.equal(session.created[0].sampler, 'euler');
+  assert.equal(session.created[0].scheduler, 'simple');
+
+  // Falls back to 8/10 when getModelOptions returns null.
+  await paint(session, { prompt: 'bright harbour', width: 768, height: 1152, dark: false });
+  assert.equal(session.created[1].steps, 8);
+  assert.equal(session.created[1].guidance, 1);
 });
