@@ -6,14 +6,13 @@ import { extname, join, relative, resolve, sep } from 'node:path';
 import { parse } from '../index.js';
 import { log } from '../lib/log.js';
 import { endPictures, filmsOf, pictureById, placeById, readPlan } from '../lib/plan.js';
-import { resolveWorldId } from '../lib/paths.js';
+import { isInsideWorld, resolveContainedFile, resolveWorldId, shown, worldFile } from '../lib/paths.js';
 import { addNote, addStillNote, listTakes, marksDir, normalBox, recordVerdict, readVerdicts, readNotes, readStillNotes, VERDICTS } from '../lib/takes.js';
 import { ffmpeg } from '../lib/media.js';
-import { shown } from '../lib/paths.js';
 import { reviewPage } from '../lib/review-page.js';
 import { readJson, sha256File } from '../lib/files.js';
 import { mediaRefs } from '../lib/worldjson.js';
-import { draftLapsed, isDraft, when } from '../lib/seedance.js';
+import { draftLapsed, isDraft, isPartnerFilm, when } from '../lib/seedance.js';
 import { nextStep } from './status.js';
 
 export const summary = 'Open your review page: approve, reject or pass each new take';
@@ -81,7 +80,17 @@ async function handle(request, response, context) {
     response.end(html);
     return;
   }
-  if (request.method === 'GET' && url.pathname.startsWith('/media/')) return serveFile(request, response, context.paths, decodeURIComponent(url.pathname.slice('/media/'.length)));
+  if (request.method === 'GET' && url.pathname.startsWith('/media/')) {
+    let relativePath;
+    try {
+      relativePath = decodeURIComponent(url.pathname.slice('/media/'.length));
+    } catch {
+      response.writeHead(400, { 'content-type': 'text/plain' });
+      response.end('Bad request');
+      return;
+    }
+    return serveFile(request, response, context.paths, relativePath);
+  }
   if (request.method === 'POST' && url.pathname === '/verdict') {
     if (request.headers['x-review-token'] !== context.token) { response.writeHead(403); response.end('This page is out of date; reload it.'); return; }
     const body = JSON.parse(await readBody(request));
@@ -195,9 +204,12 @@ export async function applyMark(plan, paths, { sha, still, time, box, text }) {
   mkdirSync(marksDir(paths), { recursive: true });
   if (still) {
     const place = pictureById(plan, still);
-    if (!place?.still || !existsSync(join(paths.dir, place.still))) return 'That picture is not in this world';
+    if (!place?.still) return 'That picture is not in this world';
+    let stillPath;
+    try { stillPath = worldFile(paths, place.still, `places.${place.id}.still`); } catch { return 'That picture is not in this world'; }
+    if (!existsSync(stillPath)) return 'That picture is not in this world';
     const n = (readStillNotes(paths)[place.id] ?? []).filter(note => note.box).length + 1;
-    const image = await drawMark(join(paths.dir, place.still), null, area, join(marksDir(paths), `${place.id}-still-${n}.jpg`));
+    const image = await drawMark(stillPath, null, area, join(marksDir(paths), `${place.id}-still-${n}.jpg`));
     return addStillNote(paths, place.id, 'you', words, { box: area, ...(image ? { image } : {}) });
   }
   const film = filmsOf(plan).find(f => listTakes(paths, f.id).some(t => t.sha === sha));
@@ -227,7 +239,13 @@ export function awaitingFilms(plan, paths) {
   const notes = readNotes(paths);
   const stillNotes = readStillNotes(paths);
   const media = path => `/media/${relative(paths.dir, path).split(sep).map(encodeURIComponent).join('/')}`;
-  const still = id => { const picture = pictureById(plan, id); return picture?.still && existsSync(join(paths.dir, picture.still)) ? media(join(paths.dir, picture.still)) : null; };
+  const still = id => {
+    const picture = pictureById(plan, id);
+    if (!picture?.still) return null;
+    let path;
+    try { path = worldFile(paths, picture.still, `places.${picture.id}.still`); } catch { return null; }
+    return existsSync(path) ? media(path) : null;
+  };
   const out = [];
   for (const film of filmsOf(plan)) {
     const takes = listTakes(paths, film.id, verdicts, notes, film);
@@ -285,7 +303,10 @@ function describe(journal) {
   }
   if (journal.finalizes) parts.push(`the 1080p final of draft take ${journal.finalizes}`);
   if (journal.pushIn) parts.push(`starts from a ${journal.pushIn.zoom}× crop; build adds the push-in onto it`);
-  if (journal.frames) parts.push(`${(journal.frames / 24).toFixed(2)} s`);
+  if (journal.frames) {
+    const secs = isPartnerFilm(journal.model) ? (journal.frames - 1) / 24 : journal.frames / 24;
+    parts.push(`${secs.toFixed(2)} s`);
+  }
   if (journal.seed !== undefined && journal.seed !== null) parts.push(`seed ${journal.seed}`);
   if (journal.elapsedSeconds) parts.push(`made in ${(journal.elapsedSeconds / 60).toFixed(1)} min`);
   const spark = journal.quote?.spark ?? journal.estimatedTokenEquivalent;
@@ -294,10 +315,14 @@ function describe(journal) {
 }
 
 function serveFile(request, response, paths, relativePath) {
-  const target = resolve(paths.dir, relativePath);
-  const allowed = SERVABLE.some(dir => target.startsWith(resolve(paths.dir, dir) + sep));
-  if (!allowed || !existsSync(target) || !statSync(target).isFile()) { response.writeHead(404); response.end(); return; }
-  const size = statSync(target).size;
+  const lexical = resolve(paths.dir, relativePath);
+  const matched = SERVABLE.find(dir => lexical.startsWith(resolve(paths.dir, dir) + sep));
+  if (!matched || !isInsideWorld(paths.dir, matched)) { response.writeHead(404); response.end(); return; }
+  const dirPath = resolve(paths.dir, matched);
+  const checked = resolveContainedFile(dirPath, relative(dirPath, lexical));
+  if (!checked.ok || !checked.stat.isFile()) { response.writeHead(404); response.end(); return; }
+  const target = checked.path;
+  const size = checked.stat.size;
   const type = TYPES[extname(target).toLowerCase()] ?? 'application/octet-stream';
   const range = /^bytes=(\d*)-(\d*)$/.exec(request.headers.range ?? '');
   if (range) {

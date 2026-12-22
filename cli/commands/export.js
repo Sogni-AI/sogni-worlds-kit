@@ -4,7 +4,7 @@ import { dirname, join, relative, resolve, sep } from 'node:path';
 import { parse } from '../index.js';
 import { log } from '../lib/log.js';
 import { gather, nextStep } from './status.js';
-import { ROOT, resolveWorldId, worldPaths, shown } from '../lib/paths.js';
+import { ROOT, resolveContainedFile, resolveWorldId, worldPaths, shown } from '../lib/paths.js';
 import { readJson } from '../lib/files.js';
 import { validateWorld, mediaRefs, isRemote } from '../lib/worldjson.js';
 import { deliveryIssues, strayPngs, SOCIAL, DELIVERY_FIX } from '../lib/delivery.js';
@@ -179,16 +179,20 @@ export async function exportWorld({ paths, out, url = null }) {
   let copied = 0;
   for (const ref of mediaRefs(data)) {
     if (isRemote(ref)) continue;
-    const source = resolve(paths.build, ref);
-    if (!source.startsWith(paths.build + sep)) throw new Error(`world.json points outside build/: ${ref}`);
-    if (!existsSync(source)) throw new Error(`world.json plays ${ref}, which is missing from build/. Run: node world build ${paths.id}`);
+    const checked = resolveContainedFile(paths.build, ref);
+    if (!checked.ok) {
+      if (checked.reason === 'missing') throw new Error(`world.json plays ${ref}, which is missing from build/. Run: node world build ${paths.id}`);
+      throw new Error(`world.json points outside build/: ${ref}`);
+    }
     const target = join(out, ref);
     mkdirSync(dirname(target), { recursive: true });
-    copyFileSync(source, target);
+    copyFileSync(checked.path, target);
     copied++;
   }
-  const social = existsSync(join(paths.build, SOCIAL.file));
-  if (social) copyFileSync(join(paths.build, SOCIAL.file), join(out, SOCIAL.file));
+  const socialChecked = resolveContainedFile(paths.build, SOCIAL.file);
+  if (!socialChecked.ok && socialChecked.reason === 'outside') throw new Error(`world.json points outside build/: ${SOCIAL.file}`);
+  const social = socialChecked.ok;
+  if (social) copyFileSync(socialChecked.path, join(out, SOCIAL.file));
   // The page's preview: its cover is the social card, or the opening still for a world built without one.
   const index = join(out, 'index.html');
   const cover = social ? SOCIAL.file : data.places.find(place => place.id === data.start).still;

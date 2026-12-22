@@ -6,7 +6,7 @@ import { Hotspots } from './hotspots';
 import { Music, musicCredits } from './music';
 import { fetchAhead } from './video-cache';
 import { Narration } from './narration';
-import { Stage } from './stage';
+import { shouldSuppressLoops, Stage } from './stage';
 import { beginScreen, errorScreen, Ui } from './ui';
 import { loadWorld, nextStop, pick, placeOf, worldUrl, type Film, type Hotspot, type Place, type Quality, type World } from './world';
 
@@ -142,7 +142,7 @@ class Player {
         this.played.add(`${from.id}/${spot.id}`);
         if (spot.collect) found = this.collect(from, spot);
         // The hold is idle connection time: fetch the film back and the place's loop it lands on.
-        this.stopFetching = fetchAhead([spot.reveal.back, ...(from.loop ? [from.loop] : [])].map(film => pick(film, this.stage.quality)));
+        this.stopFetching = fetchAhead([spot.reveal.back, ...(from.loop && !shouldSuppressLoops() ? [from.loop] : [])].map(film => pick(film, this.stage.quality)));
         await this.lookClosely(spot, figure);
         this.stopFetching();
         this.stopFetching = undefined;

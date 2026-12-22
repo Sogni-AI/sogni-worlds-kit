@@ -18,6 +18,7 @@ import { open } from 'node:fs/promises';
 import { basename, dirname, extname, join, relative, resolve, sep } from 'node:path';
 import sharp from 'sharp';
 import { FFMPEG, FFPROBE, ffmpeg, probe, run } from './media.js';
+import { resolveContainedFile } from './paths.js';
 import { mediaEntries, isRemote } from './worldjson.js';
 
 export const CRF = 23;
@@ -269,9 +270,12 @@ export async function deliveryIssues(world, dir) {
     }
     if (seen.has(ref)) continue;
     seen.add(ref);
-    const path = resolve(dir, ref);
-    if (!path.startsWith(resolve(dir) + sep)) { checks.push(async () => [`${where}: ${ref} points outside the world's folder`]); continue; }
-    if (!existsSync(path)) { checks.push(async () => [`${where}: ${ref} is missing`]); continue; }
+    const checked = resolveContainedFile(dir, ref);
+    if (!checked.ok) {
+      checks.push(async () => [checked.reason === 'missing' ? `${where}: ${ref} is missing` : `${where}: ${ref} points outside the world's folder`]);
+      continue;
+    }
+    const path = checked.path;
     const label = `${ref} (${where})`;
     if (kind === 'film') checks.push(() => filmIssues(path, label));
     else if (kind === 'still') checks.push(() => imageIssues(path, label));

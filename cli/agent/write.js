@@ -2,7 +2,7 @@
 // title, narration, loop and objects with their films. Every film is checked
 // with the same linter `node world lint` runs, inside the model's own retry
 // loop, and then reviewed once against the craft rules the linter can't see.
-import { join } from 'node:path';
+import { worldFile } from '../lib/paths.js';
 import { clickCauses, lintDirection } from '../lib/lint.js';
 import { imagePart, MODELS, studyParts } from '../lib/llm.js';
 import { examplePlace, FRAME_GRID, writerSystem } from './prompts.js';
@@ -336,4 +336,4 @@ export async function writeWorld(llm, { brief, places, given = {} }) {
   return { ...answer, ...given };
 }
 
-export const stillFile = (paths, place) => join(paths.dir, place.still);
+export const stillFile = (paths, place) => worldFile(paths, place.still, `places.${place.id}.still`);

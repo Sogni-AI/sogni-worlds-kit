@@ -153,7 +153,7 @@ test('canary, review, and build handle direct 1080p HappyWan takes without a dra
   });
 
   const [waiting] = awaitingFilms(plan, paths);
-  assert.match(waiting.takes[0].meta, /1920×1080 · happywan-prime · 2\.04 s/);
+  assert.match(waiting.takes[0].meta, /1920×1080 · happywan-prime · 2\.00 s/);
   assert.doesNotMatch(waiting.takes[0].meta, /480p draft/);
 
   recordVerdict(paths, sha, { film: 'a-loop', take: 1, verdict: 'approved', by: 'you' });

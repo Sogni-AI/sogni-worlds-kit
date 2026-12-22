@@ -2,7 +2,7 @@ import { parse } from '../index.js';
 import { resolveWorldId } from '../lib/paths.js';
 import { filmsOf, readPlan, revealSpeech } from '../lib/plan.js';
 import { secondsOf } from '../lib/h3.js';
-import { draftLapsed, isHappywan, isSeedance } from '../lib/seedance.js';
+import { draftLapsed, isHappywan, isPartnerFilm, isSeedance, isSeedanceDraftModel } from '../lib/seedance.js';
 import { draftToFinalize } from '../lib/takes.js';
 import { connect, describeBilling, LINKS, quoteFilm } from '../lib/sogni.js';
 import { log, usd } from '../lib/log.js';
@@ -26,19 +26,31 @@ export const usage = 'node world quote [world] [--all] [--json]';
 export function premiumSummary(rows, { covered = false } = {}) {
   const premium = rows.filter(row => row.paidInTokens);
   const sum = list => ({ spark: list.reduce((n, row) => n + row.spark, 0), usd: list.reduce((n, row) => n + row.usd, 0) });
-  const seedanceRows = premium.filter(row => isSeedance(row.model));
+  const seedanceDraftRows = premium.filter(row => isSeedanceDraftModel(row.model));
+  const seedanceDirectRows = premium.filter(row => isSeedance(row.model) && !isSeedanceDraftModel(row.model));
   const happywanRows = premium.filter(row => isHappywan(row.model));
-  const drafts = seedanceRows.filter(row => row.stage === 'draft');
-  const finals = seedanceRows.filter(row => row.stage === 'final');
+  const drafts = seedanceDraftRows.filter(row => row.stage === 'draft');
+  const finals = seedanceDraftRows.filter(row => row.stage === 'final');
+  const seedanceJson = seedanceDraftRows.length || seedanceDirectRows.length
+    ? {
+        ...(seedanceDraftRows.length ? { drafts: sum(drafts), finals: sum(finals) } : {}),
+        ...(seedanceDirectRows.length ? { direct: sum(seedanceDirectRows) } : {}),
+      }
+    : null;
   const json = premium.length ? {
     paidInTokens: sum(premium),
-    ...(seedanceRows.length ? { seedance: { drafts: sum(drafts), finals: sum(finals) } } : {}),
+    ...(seedanceJson ? { seedance: seedanceJson } : {}),
     ...(happywanRows.length ? { happywan: sum(happywanRows) } : {}),
   } : {};
   const lines = [];
-  if (seedanceRows.length) {
-    const films = new Set(seedanceRows.map(row => row.film)).size;
+  if (seedanceDraftRows.length) {
+    const films = new Set(seedanceDraftRows.map(row => row.film)).size;
     lines.push(`${films} Seedance film${films === 1 ? '' : 's'}, paid from your token balance${covered ? ' (no Unlimited plan covers Seedance)' : ''}: ${drafts.length ? `${drafts.length} 480p draft${drafts.length === 1 ? '' : 's'}, ${sum(drafts).spark.toFixed(0)} Spark (${usd(sum(drafts).usd)}); ` : ''}${finals.length} 1080p final${finals.length === 1 ? '' : 's'}, ${sum(finals).spark.toFixed(0)} Spark (${usd(sum(finals).usd)}). Each take is a 480p draft; only the draft the person approves is made at 1080p. A retake costs another draft, so retake only after its cause is fixed.`);
+  }
+  if (seedanceDirectRows.length) {
+    const films = new Set(seedanceDirectRows.map(row => row.film)).size;
+    const direct = sum(seedanceDirectRows);
+    lines.push(`${films} Seedance 2.6 film${films === 1 ? '' : 's'}, paid from your token balance${covered ? ' (no Unlimited plan covers Seedance)' : ''}: ${direct.spark.toFixed(0)} Spark (${usd(direct.usd)}), rendered directly at 1080p.`);
   }
   if (happywanRows.length) {
     const films = new Set(happywanRows.map(row => row.film)).size;
@@ -76,11 +88,12 @@ export async function run(argv) {
     for (const { film, state, takes = [] } of entries) {
       const render = filmRender(film, canvas);
       const paying = filmBilling(film, session.billing);
-      const row = { film: film.id, kind: film.kind, state, model: render.model, frames: film.frames, seconds: Number(secondsOf(film.frames).toFixed(2)) };
+      const secs = isPartnerFilm(render.model) ? (film.frames - 1) / 24 : secondsOf(film.frames);
+      const row = { film: film.id, kind: film.kind, state, model: render.model, frames: film.frames, seconds: Number(secs.toFixed(2)) };
       const ask = extra => quoteFilm(session.client, { model: render.model, width: render.width, height: render.height, frames: film.frames,
         keyframes: film.keyframes?.length ?? 0, tokenType: paying.tokenType, billingMode: paying.mode, ...extra });
-      if (isHappywan(render.model)) { rows.push({ ...row, paidInTokens: true, ...(await ask()) }); continue; }
-      if (!isSeedance(render.model)) { rows.push({ ...row, ...(await ask()) }); continue; }
+      if (isPartnerFilm(render.model) && !isSeedanceDraftModel(render.model)) { rows.push({ ...row, paidInTokens: true, ...(await ask()) }); continue; }
+      if (!isSeedanceDraftModel(render.model)) { rows.push({ ...row, ...(await ask()) }); continue; }
       // Seedance, paid in tokens whatever the plan: a 480p draft, then the 1080p final of the draft the
       // person approves. An approved draft Sogni still offers needs only its final, priced from the draft.
       const draft = state === 'finalize' ? draftToFinalize(takes) : null;

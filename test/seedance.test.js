@@ -3,7 +3,10 @@ import assert from 'node:assert/strict';
 import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import sharp from 'sharp';
-import { assembleSeedancePrompt, filmPrompt, isSeedanceFrames, LAST, LOOP_LAST, shapeFor } from '../cli/lib/seedance.js';
+import { assembleSeedancePrompt, filmPrompt, isDraft, isSeedance, isSeedanceDraftModel, isSeedanceFrames, LAST, LOOP_LAST, SEEDANCE_DIRECT_MODELS, shapeFor } from '../cli/lib/seedance.js';
+import createJobRequestMessage from '../node_modules/@sogni-ai/sogni-client/dist-esm/Projects/createJobRequestMessage.js';
+import { premiumSummary } from '../cli/commands/quote.js';
+import { awaitingFilms } from '../cli/commands/review.js';
 import { assemblePrompt, canvasByName, CANVASES } from '../cli/lib/h3.js';
 import { createRequest, filmBilling, takeSpec } from '../cli/commands/render.js';
 import { lintDirection, lintPlan } from '../cli/lib/lint.js';
@@ -234,4 +237,66 @@ test('a rejected film whose words did not change is still the same direction aft
     assert.equal(directionWords(before), directionWords(now), film.kind);
     assert.notEqual(directionWords(filmPrompt({ ...film, sound: 'A different sound.' })), directionWords(now), 'new words are a new direction');
   }
+});
+
+test('Seedance 2.6 and 2.6 Flash render directly at 1080p without draft fields, pass sogni-client 5.112.0 validation, and show exact whole-second durations', async () => {
+  const paths = pathsAt(tempDir('seedance-2-6'), 'bar');
+  mkdirSync(paths.stills, { recursive: true });
+  for (const [name, colour] of [['bar', '#335577'], ['street', '#aa7733']]) {
+    await sharp({ create: { width: 2688, height: 1536, channels: 3, background: colour } }).jpeg().toFile(join(paths.stills, `${name}.jpg`));
+  }
+  const plan = { canvas: '1344x768', contentFilter: 'off', places: [{ id: 'bar', still: 'stills/bar.jpg', objects: [] }] };
+  const tokens = { mode: 'tokens', tokenType: 'spark' };
+  const sdkRequest = request => createJobRequestMessage('00000000-0000-4000-8000-000000000003', request, {
+    type: 'video', width: { min: 480, max: 3840, step: 1, default: 1280 }, height: { min: 432, max: 2160, step: 1, default: 720 },
+    sampler: { allowed: [], default: null }, scheduler: { allowed: [], default: null },
+  });
+
+  assert.equal(isSeedanceDraftModel('seedance-2-5'), true);
+  assert.equal(isSeedanceDraftModel('seedance-2-5-uncensored'), true);
+
+  for (const model of SEEDANCE_DIRECT_MODELS) {
+    assert.equal(isSeedance(model), true);
+    assert.equal(isSeedanceDraftModel(model), false);
+    const film = { id: 'bar-glass', from: 'bar', to: 'street', object: 'glass', first: 'stills/bar.jpg', last: 'stills/street.jpg', ...seedanceFilm({ model, frames: 121 }), seed: 7 };
+    assert.deepEqual(lintDirection(film).filter(i => i.level === 'error'), []);
+    const spec = await takeSpec(plan, paths, film, 1);
+    assert.deepEqual([spec.journal.width, spec.journal.height], [1920, 1080]);
+    assert.equal(isDraft(spec.journal), false);
+    assert.equal(spec.journal.seedanceDraft, undefined);
+
+    const request = createRequest(spec, tokens);
+    assert.equal(request.modelId, model);
+    assert.equal(request.duration, 5);
+    assert.equal('seedanceDraft' in request, false);
+    assert.equal('seedanceDraftJobId' in request, false);
+    const frame = sdkRequest(request).keyFrames[0];
+    assert.equal(frame.modelID, model);
+    assert.equal(frame.width, 1920);
+    assert.equal(frame.height, 1080);
+    assert.equal(frame.seedanceDraft, undefined);
+    assert.equal(frame.seedanceDraftJobId, undefined);
+  }
+
+  // Review duration formatting uses (frames - 1) / 24 for partner films (121 frames -> 5.00 s, not 5.04 s).
+  const dir = join(paths.renders, 'bar-loop');
+  mkdirSync(dir, { recursive: true });
+  const video = join(dir, 'take-1.mp4');
+  await syntheticVideo(video, { source: 'testsrc2=size=SIZE:rate=24', seconds: 1, size: '192x108' });
+  const sha = sha256File(video);
+  writeJson(join(dir, 'take-1.json'), {
+    film: 'bar-loop', take: 1, kind: 'loop', model: 'seedance-2-6-flash',
+    width: 1920, height: 1080, delivered: { width: 1920, height: 1080 },
+    frames: 121, status: 'completed', sha256: sha, projectId: 'S26F',
+  });
+  const [waiting] = awaitingFilms({ places: [{ id: 'bar', still: 'stills/bar.jpg', loop: { model: 'seedance-2-6-flash', frames: 121 }, objects: [] }] }, paths);
+  assert.match(waiting.takes[0].meta, /1920×1080 · seedance-2-6-flash · 5\.00 s/);
+  assert.doesNotMatch(waiting.takes[0].meta, /480p draft/);
+
+  // quote premiumSummary reports Seedance 2.6 direct 1080p cleanly without draft/final breakdown.
+  const summary = premiumSummary([
+    { film: 'bar-loop', model: 'seedance-2-6', paidInTokens: true, spark: 400, usd: 2.0 },
+  ], { covered: true });
+  assert.deepEqual(summary.json, { paidInTokens: { spark: 400, usd: 2.0 }, seedance: { direct: { spark: 400, usd: 2.0 } } });
+  assert.match(summary.lines[0], /1 Seedance 2\.6 film.*rendered directly at 1080p/);
 });

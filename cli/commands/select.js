@@ -56,7 +56,7 @@ export function selectionAction(previous, current, { named = false, redo = false
 
 /** The still, resampled once (Lanczos) so its long edge is 1536 px — SAM reads at most 2048. */
 async function samSource(paths, place) {
-  const still = readFileSync(join(paths.dir, place.still));
+  const still = readFileSync(worldFile(paths, place.still, `places.${place.id}.still`));
   const hash = sha256(still);
   const out = join(paths.cache, 'sam', `${place.id}-${hash.slice(0, 12)}-${SAM_LONG_EDGE}.png`);
   if (!existsSync(out)) {

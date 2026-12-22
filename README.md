@@ -222,23 +222,29 @@ Sogni's decentralized GPU network through your one API key:
 | Scores | MiniMax Music 3 |
 | Builds the 3D collectibles | Pixal3D |
 
-One more, optional and not open: a film H3 can't carry (people talking to each
-other, fast action) can opt into **Seedance 2.5**, which makes its own dialogue and
-sound. It is premium and paid per second even on Unlimited, so a world uses it only
-where it earns its price. Its takes render as 480p drafts at about a fifth of the
-price, and only the draft you approve is made at 1080p ([directing-films.md › Seedance 2.5](docs/directing-films.md#seedance-25-the-films-h3-cant-carry)).
+Optional partner film models (not open weights, paid in Premium Spark even on
+Unlimited): a film H3 can't carry (people talking to each other, fast action, or
+long continuous takes) can opt into **Seedance 2.5** (`seedance-2-5`,
+`seedance-2-5-uncensored`: 480p drafts at about a fifth of the price, finalized at
+1080p once approved), **Seedance 2.6 / 2.6 Flash** (`seedance-2-6`,
+`seedance-2-6-flash` and `-uncensored`: direct 1080p, 4–30 s, no draft step), or
+**HappyWan** (`happywan`, `happywan-prime`, `-uncensored`, `-prime-uncensored`:
+direct 1080p, 2–45 s @ 24 fps, native audio, accepts real human faces without a
+likeness gate; [directing-films.md › Seedance 2.5](docs/directing-films.md#seedance-25-the-films-h3-cant-carry)).
 
 No coding agent? Two more open models can be the agent: DeepSeek V4 Flash writes,
-judges and screens, and Qwen 3.6 points at the things to click
+judges and screens, and Qwen 3.6 (or Qwen 4) points at the things to click
 (`node world agent`, [docs/agent.md](docs/agent.md)). Two more sit behind the
 scenes when asked: ACE-Step 1.5 scores a world that needs an exact tempo and key,
 and `figures` cuts each figure's plate out with BiRefNet for its icon in the collection.
 
 Beyond the built-in pipeline, your agent can call companion Sogni models through
 `sogni-agent` for pre-ingest plates, trailers, custom V2V and sound design —
-including MOSS-Image SFT & Steppe 2x, Ming Image 0.2 Design & Design-Layer,
-Kandinsky ImageSR 2.0, MiniMax H3 Control & Prism, RelayVSR 4K, GPT Image 2.6,
-Seedream 5.5, Seedance 2.5 Flash, Wan 3, Seed TTS 3.0, and Seed Audio 1.5
+including Krea 2 Edit V2, RTX VSR (`rtx_vsr_pro`, up to 16K image upscaling),
+MOSS-Image SFT & Steppe 2x, Ming Image 0.2 Design & Design-Layer, Kandinsky
+ImageSR 2.0, FastH3 Reference, MiniMax H3 Control & Prism, LTX 2.5 & LTX 2.3,
+RelayVSR 4K, GPT Image 2.6, Seedream 5.5, Seedance 2.6 / 2.6 Flash / 2.5 Flash,
+HappyWan, Wan 3, Seed TTS 3.0, and Seed Audio 1.5
 ([AGENTS.md › Tools beyond the pipeline](AGENTS.md#tools-beyond-the-pipeline-the-sogni-creative-agent-skill)).
 
 ## The craft, in five rules

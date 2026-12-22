@@ -5,7 +5,7 @@ import { parse } from '../index.js';
 import { resolveWorldId, shown, worldFile } from '../lib/paths.js';
 import { filmsOf, readPlan } from '../lib/plan.js';
 import { canvasByName, delivered, FPS, GUIDANCE, MODEL, NETWORK, ON_ONE_STILL, secondsOf, STEPS, writtenCamera } from '../lib/h3.js';
-import { directionWords, draftLapsed, filmPrompt, fitStill, happywanSeconds, isDraft, isHappywan, isPartnerFilm, isSeedance, seedanceSeconds, shapeFor, when } from '../lib/seedance.js';
+import { directionWords, draftLapsed, filmPrompt, fitStill, happywanSeconds, isDraft, isHappywan, isPartnerFilm, isSeedance, isSeedanceDraftModel, seedanceSeconds, shapeFor, when } from '../lib/seedance.js';
 import { pushInStart } from '../lib/pushin.js';
 import { lintPlan } from '../lib/lint.js';
 import { draftToFinalize, filmState, listTakes, nextTake, takeFiles } from '../lib/takes.js';
@@ -17,7 +17,7 @@ import { log, usd } from '../lib/log.js';
 import { acquireRenderLock, readRenderLock } from '../lib/renderlock.js';
 import { nextStep } from './status.js';
 
-export const summary = 'Render films (first-and-last-frame MiniMax H3 at 2K, or Seedance 2.5 / HappyWan where a film asks for it): a canary first, then the rest; resumable';
+export const summary = 'Render films (first-and-last-frame MiniMax H3 at 2K, or Seedance 2.5 / 2.6 / HappyWan where a film asks for it): a canary first, then the rest; resumable';
 export const usage = `node world render [world] [options]
 
   Renders the films that need a take (never one that is approved, waiting for
@@ -93,11 +93,11 @@ export function filmRender(film, canvas) {
   const shape = shapeFor(canvas);
   const label = isHappywan(film.model) ? 'HappyWan' : 'Seedance';
   if (!shape) throw new Error(`${film.id}: ${label} renders 16:9, 4:3, 1:1, 3:4 and 9:16; this world's ${canvas.width}x${canvas.height} canvas is none of them, so this film stays on MiniMax H3`);
-  // Seedance iterates via 480p drafts before a 1080p final; HappyWan renders directly at 1080p.
+  // Seedance 2.5 iterates via 480p drafts before a 1080p final; Seedance 2.6 / 2.6 Flash and HappyWan render directly at 1080p.
   return {
     model: film.model, width: shape.width, height: shape.height,
     output: { width: shape.width, height: shape.height }, ratio: shape.ratio,
-    ...(isSeedance(film.model) ? { draft: shape.draft } : {}),
+    ...(isSeedanceDraftModel(film.model) ? { draft: shape.draft } : {}),
   };
 }
 
@@ -383,7 +383,8 @@ export async function run(argv) {
       fairUse = quote.dailyFairUsePct ?? fairUse;
       const stage = spec.journal.finalizes ? ` 1080p final of take ${spec.journal.finalizes}` : isDraft(spec.journal) ? ' 480p draft' : '';
       const premium = isPartnerFilm(spec.journal.model) ? `  ${spec.journal.model}${stage}, paid in tokens` : '';
-      log.info(`${w.film.id.padEnd(32)} take ${w.take}  ${spec.journal.frames} frames (${secondsOf(spec.journal.frames).toFixed(2)} s)  ${quote.spark.toFixed(0)} Spark (${usd(quote.usd)})${premium}`);
+      const secs = isPartnerFilm(spec.journal.model) ? (spec.journal.frames - 1) / 24 : secondsOf(spec.journal.frames);
+      log.info(`${w.film.id.padEnd(32)} take ${w.take}  ${spec.journal.frames} frames (${secs.toFixed(2)} s)  ${quote.spark.toFixed(0)} Spark (${usd(quote.usd)})${premium}`);
     }
     for (const w of work.filter(w => w.resume)) log.info(`${w.film.id.padEnd(32)} take ${w.resume.take}  resuming ${w.resume.journal.projectId}`);
     const newCount = work.filter(w => !w.resume).length;

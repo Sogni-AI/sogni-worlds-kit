@@ -17,6 +17,7 @@ import { deliveryIssues, writeServedStill, writeIcon, writeSocialCard, WEB_AUDIO
 import { ffmpeg } from '../lib/media.js';
 import { figureFiles } from '../lib/figures.js';
 import { wantsFigure } from './figures.js';
+import { lineText } from './narrate.js';
 import { recordSelection } from '../lib/spending.js';
 import { usableTracking } from '../lib/video-selection.js';
 
@@ -166,7 +167,12 @@ export async function buildWorld({ paths, plan, force = false, drafts = false, s
     } else {
       // Without a recording the lines show at reading pace.
       const speaker = place.narration.speaker;
-      narration[place.id] = { lines: lines.map(text => clean({ text: String(text), speaker })) };
+      narration[place.id] = {
+        lines: lines.map(line => {
+          const voice = line !== null && typeof line === 'object' ? line.voice ?? place.narration.voice : place.narration.voice;
+          return clean({ text: lineText(line), speaker: (voice ? plan.voices?.[voice]?.label : undefined) ?? speaker });
+        }),
+      };
       missing.push({ film: `narration of ${place.id}`, kind: 'narration', state: 'unrendered' });
     }
   }
@@ -227,7 +233,7 @@ export async function buildWorld({ paths, plan, force = false, drafts = false, s
   for (const place of plan.places) {
     if (place.music === undefined) continue;
     if (place.music === null) { placeMusic[place.id] = null; continue; }
-    const source = place.music.file ? join(paths.dir, place.music.file) : null;
+    const source = place.music.file ? worldFile(paths, place.music.file, `places.${place.id}.music.file`) : null;
     if (source && existsSync(source)) {
       // Served as it is when every browser streams it; anything else (WAV, AIFF, Ogg) as MP3.
       const web = WEB_AUDIO.includes(extname(source).toLowerCase());

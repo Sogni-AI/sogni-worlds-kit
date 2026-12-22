@@ -42,3 +42,14 @@ test('a label placed beside its object, or on a big one, stays where the plan pu
   assert.deepEqual(labelPlacement({ at: [0.5, 0.6], outline: bed }), { x: 0.5, y: 0.6, anchor: 'centre' });
   assert.deepEqual(labelPlacement({ at: [0.5, 0.6], outline: null }), { x: 0.5, y: 0.6, anchor: 'centre' });
 });
+
+test('overlapping hotspots sort largest-outline-first so smaller foreground outlines render on top', { skip: !strips }, async () => {
+  const { sortHotspotsByCoverage } = await geometry();
+  const sorted = sortHotspotsByCoverage([
+    { id: 'pistol', outline: pistol },
+    { id: 'no-outline', outline: null },
+    { id: 'bed', outline: bed },
+    { id: 'sign', outline: sign },
+  ]);
+  assert.deepEqual(sorted.map(s => s.id), ['bed', 'sign', 'pistol', 'no-outline']);
+});

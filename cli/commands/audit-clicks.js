@@ -5,7 +5,7 @@ import { dirname, extname, join, resolve } from 'node:path';
 import { parse } from '../index.js';
 import { log } from '../lib/log.js';
 import { readPlan, filmsOf, placeById, matureWorld } from '../lib/plan.js';
-import { resolveWorldId, shown, filmId } from '../lib/paths.js';
+import { resolveWorldId, shown, filmId, worldFile } from '../lib/paths.js';
 import { writeJson } from '../lib/files.js';
 import { approvedTake, listTakes } from '../lib/takes.js';
 import { connect } from '../lib/sogni.js';
@@ -95,7 +95,7 @@ function fromWorld(world, values) {
       label: object.label,
       hint: object.hint ?? '',
       target: object.target ?? '',
-      still: join(paths.dir, place.still),
+      still: worldFile(paths, place.still, `places.${place.id}.still`),
       at: object.at ?? [0.5, 0.5],
       outline: selection?.status === 'completed' ? selection.previewPath : null,
       video: take?.files.video ?? null,

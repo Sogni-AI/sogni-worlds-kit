@@ -1,7 +1,7 @@
 import { existsSync, readdirSync, statSync } from 'node:fs';
 import { extname, join } from 'node:path';
 import { parse } from '../index.js';
-import { filmId, listWorlds, shown, worldPaths } from '../lib/paths.js';
+import { filmId, isInsideWorld, listWorlds, shown, worldPaths } from '../lib/paths.js';
 import { filmsOf, readPlan, revealSpeech } from '../lib/plan.js';
 import { storyWords } from '../agent/story.js';
 import { lintPlan } from '../lib/lint.js';
@@ -27,7 +27,7 @@ export function gather(id) {
   const { plan } = readPlan(id);
   const photos = existsSync(paths.photos) ? readdirSync(paths.photos).filter(n => PHOTO_EXTENSIONS.includes(extname(n).toLowerCase())).length : 0;
   const findings = lintPlan(plan, paths);
-  const stillsMissing = plan.places.filter(p => !p.still || !existsSync(join(paths.dir, p.still))).map(p => p.id);
+  const stillsMissing = plan.places.filter(p => !p.still || !isInsideWorld(paths.dir, p.still) || !existsSync(join(paths.dir, p.still))).map(p => p.id);
   const indexed = existsSync(join(paths.stills, 'index.json')) ? Object.values(readJson(join(paths.stills, 'index.json'))).map(e => e.photo) : [];
   const photosNotIngested = existsSync(paths.photos)
     ? readdirSync(paths.photos).filter(n => PHOTO_EXTENSIONS.includes(extname(n).toLowerCase())).filter(n => !indexed.includes(`photos/${n}`)).length

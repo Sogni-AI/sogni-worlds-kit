@@ -1,9 +1,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { mkdirSync, symlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { Script } from 'node:vm';
-import { applyVerdict, approveBuild, awaitingFilms, currentBuildTakes, startReviewServer } from '../cli/commands/review.js';
+import { applyMark, applyVerdict, approveBuild, awaitingFilms, currentBuildTakes, startReviewServer } from '../cli/commands/review.js';
 import { readVerdicts, recordVerdict, filmState, listTakes } from '../cli/lib/takes.js';
 import { writeJson, sha256File } from '../cli/lib/files.js';
 import { reviewPage } from '../cli/lib/review-page.js';
@@ -132,4 +132,34 @@ test('review page scripts parse and expose the exact-build confirmation', () => 
   for (const [, script] of html.matchAll(/<script>([\s\S]*?)<\/script>/g)) assert.doesNotThrow(() => new Script(script));
   assert.match(html, /Approve this build’s takes/);
   assert.match(html, /if \(!confirm\(/);
+});
+
+test('review server returns 400 on malformed URI and 404 on escaping or dangling symlinks; applyMark rejects escaping still symlinks', async t => {
+  const { paths, plan } = fixture();
+  const outsideDir = tempDir('review-outside');
+  const secret = join(outsideDir, 'secret.txt');
+  writeFileSync(secret, 'TOP_SECRET');
+  symlinkSync(secret, join(paths.stills, 'escaped.jpg'));
+  symlinkSync(join(outsideDir, 'missing.jpg'), join(paths.stills, 'dangling.jpg'));
+  take(paths, 'a-loop', 1);
+
+  const server = await startReviewServer({ plan, paths, port: 0, title: plan.title });
+  t.after(() => new Promise(done => server.close(done)));
+  const url = `http://127.0.0.1:${server.address().port}`;
+
+  const badUri = await fetch(`${url}/media/%E0%A4%A`);
+  assert.equal(badUri.status, 400, 'malformed percent-encoding returns 400 instead of 500');
+
+  const escaped = await fetch(`${url}/media/stills/escaped.jpg`);
+  assert.equal(escaped.status, 404, 'escaping symlink under stills/ is rejected');
+
+  const dangling = await fetch(`${url}/media/stills/dangling.jpg`);
+  assert.equal(dangling.status, 404, 'dangling symlink under stills/ is rejected');
+
+  const valid = await fetch(`${url}/media/stills/a.jpg`);
+  assert.equal(valid.status, 200, 'in-world still still serves normally');
+
+  const escapedPlan = { title: 'Review test', places: [{ id: 'a', still: 'stills/escaped.jpg', loop: {}, objects: [] }] };
+  const markResult = await applyMark(escapedPlan, paths, { still: 'a', box: [0.1, 0.1, 0.2, 0.2], text: 'look here' });
+  assert.match(markResult, /not in this world/);
 });

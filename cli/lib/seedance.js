@@ -1,14 +1,23 @@
-// Seedance 2.5 on Sogni: an opt-in film model for the shots MiniMax H3 can't
-// carry well (several people talking, fast physical action, one thing causing
-// another in a set order). It runs in its first-and-last-frame mode, so a
-// Seedance film starts and lands on the same canonical stills as every H3 film,
-// and it makes its own dialogue and sound. It is a premium model: an Unlimited
-// plan does not cover it, so it always pays in tokens and is quoted first.
-// docs/directing-films.md › Seedance 2.5 says when to use it.
+// Seedance 2.5 / 2.6 / 2.6 Flash (and HappyWan) on Sogni: opt-in film models for
+// the shots MiniMax H3 can't carry well (several people talking, fast physical
+// action, one thing causing another in a set order). They run in first-and-last-
+// frame mode, so each film starts and lands on the same canonical stills as
+// every H3 film, and makes its own dialogue and sound. They are premium models:
+// an Unlimited plan does not cover them, so they always pay in tokens and are
+// quoted first. docs/directing-films.md › Seedance 2.5 says when to use them.
 import sharp from 'sharp';
 import { assemblePrompt, cameraSentence, EARLIER_LANDINGS, LANDING, landingSentence, LOOP_LANDING, ON_ONE_STILL } from './h3.js';
 
-export const SEEDANCE_MODELS = Object.freeze(['seedance-2-5', 'seedance-2-5-uncensored']);
+/** Seedance 2.5 models iterate via 480p drafts finalized at 1080p. */
+export const SEEDANCE_DRAFT_MODELS = Object.freeze(['seedance-2-5', 'seedance-2-5-uncensored']);
+/** Seedance 2.6 and 2.6 Flash render directly at 1080p (no 480p draft mode). */
+export const SEEDANCE_DIRECT_MODELS = Object.freeze([
+  'seedance-2-6',
+  'seedance-2-6-uncensored',
+  'seedance-2-6-flash',
+  'seedance-2-6-flash-uncensored',
+]);
+export const SEEDANCE_MODELS = Object.freeze([...SEEDANCE_DRAFT_MODELS, ...SEEDANCE_DIRECT_MODELS]);
 export const HAPPYWAN_MODELS = Object.freeze([
   'happywan',
   'happywan-prime',
@@ -19,10 +28,11 @@ export const HAPPYWAN_UNCENSORED_MODELS = Object.freeze([
   'happywan-uncensored',
   'happywan-prime-uncensored',
 ]);
+export const isSeedanceDraftModel = model => SEEDANCE_DRAFT_MODELS.includes(model);
 export const isSeedance = model => SEEDANCE_MODELS.includes(model);
 export const isHappywan = model => HAPPYWAN_MODELS.includes(model);
 export const isHappywanUncensored = model => HAPPYWAN_UNCENSORED_MODELS.includes(model);
-/** Any opt-in partner film model the kit renders (Seedance 2.5 or HappyWan). */
+/** Any opt-in partner film model the kit renders (Seedance 2.5 / 2.6 / 2.6 Flash or HappyWan). */
 export const isPartnerFilm = model => isSeedance(model) || isHappywan(model);
 /** The models a film may name in `model`. Leaving it out means MiniMax H3. */
 export const FILM_MODELS = Object.freeze(['minimax-h3', ...SEEDANCE_MODELS, ...HAPPYWAN_MODELS]);

@@ -78,6 +78,8 @@ export const PAINT_SIZES = Object.freeze({
   '1152x768': [1152, 768],
   '1152x864': [1152, 864],
   '992x992': [992, 992],
+  '864x1152': [864, 1152],
+  '768x1152': [768, 1152],
   '768x1344': [768, 1344],
 });
 
@@ -94,6 +96,9 @@ export async function paint(session, { prompt, width, height, seed, context = []
   if (context.length > 2) throw new Error('Identity Edit takes at most two context pictures');
   const edit = context.length > 0;
   const modelId = paintModel({ edit, dark });
+  const options = await session.client.projects.getModelOptions?.(modelId).catch(() => null);
+  const steps = options?.steps?.default ?? (edit ? STEPS.edit : STEPS.text);
+  const guidance = options?.guidance?.default ?? 1;
   const refusals = watchRefusals(session.client);
   try {
     const project = await refusals.creating(() => session.client.projects.create({
@@ -102,8 +107,10 @@ export async function paint(session, { prompt, width, height, seed, context = []
       positivePrompt: prompt,
       negativePrompt: '',
       stylePrompt: '',
-      steps: edit ? STEPS.edit : STEPS.text,
-      guidance: 1,
+      steps,
+      guidance,
+      ...(options?.sampler?.default ? { sampler: options.sampler.default } : {}),
+      ...(options?.scheduler?.default ? { scheduler: options.scheduler.default } : {}),
       numberOfMedia: count,
       numberOfPreviews: 0,
       sizePreset: 'custom',

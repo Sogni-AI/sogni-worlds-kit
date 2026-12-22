@@ -4,9 +4,9 @@
 import { isIP } from 'node:net';
 
 /**
- * The longest value the gallery takes, field by field. previewUrl (the optional preview loop) is held to the cover's
- * rules: the gallery's own rule for it is being written as this is. There is no credit: the gallery credits the
- * listing to the Sogni username of the account that submits it.
+ * The longest value the gallery takes, field by field. previewUrl (the optional preview loop) follows the same HTTPS
+ * link rules as coverUrl. There is no credit: the gallery credits the listing to the Sogni username of the account
+ * that submits it.
  */
 export const LIMITS = Object.freeze({ title: 120, description: 1000, url: 2048, coverUrl: 2048, previewUrl: 2048 });
 

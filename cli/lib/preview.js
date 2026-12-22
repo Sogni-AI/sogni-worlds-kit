@@ -2,9 +2,9 @@
 // the short, seamless loop Sogni Worlds plays on a world's card (docs/hosting.md › Preview loop). Nothing is
 // rendered or encoded for it: a film that does not qualify is simply not named.
 import { statSync } from 'node:fs';
-import { resolve, sep } from 'node:path';
 import { filmIssues } from './delivery.js';
 import { probe } from './media.js';
+import { resolveContainedFile } from './paths.js';
 import { analyseFrames, greyFrames } from './screen.js';
 import { isRemote } from './worldjson.js';
 
@@ -43,8 +43,9 @@ export async function previewLoop(world, dir) {
 /** { reason } why a served film cannot be the preview loop, or { film } (its probe) when it can. */
 async function qualify(ref, dir) {
   if (isRemote(ref)) return { reason: 'streams from another host' };
-  const path = resolve(dir, ref);
-  if (!path.startsWith(resolve(dir) + sep)) return { reason: 'is outside the world\'s folder' };
+  const checked = resolveContainedFile(dir, ref);
+  if (!checked.ok) return { reason: checked.reason === 'missing' ? 'is missing' : 'is outside the world\'s folder' };
+  const path = checked.path;
   let bytes;
   try { bytes = statSync(path).size; } catch { return { reason: 'is missing' }; }
   if ((await filmIssues(path, ref)).length) return { reason: 'is not in the Kit\'s film profile (build the world again)' };

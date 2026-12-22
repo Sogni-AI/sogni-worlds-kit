@@ -124,7 +124,7 @@ export async function rewriteFilm(llm, { film, label, hint, target = '', objectI
     label ? `What the visitor clicked: "${label}" (${hint ?? ''}). That object must still cause the film and lead it: keep the route through it, and change how it happens, never what it is.` : 'It is the place\'s loop.',
     `Start picture (seen): ${fromSeen}`,
     ON_ONE_STILL.has(kind) ? `It ends back on the start picture, and its camera ${writtenCamera(film) ? `does what its camera sentence says (it is kept as written): ${writtenCamera(film)}` : 'stays where it is.'}` : `End picture (seen): ${toSeen}`,
-    isPartnerFilm(film.model) ? `It is rendered by ${film.model} (${isHappywan(film.model) ? 'HappyWan, 2–45 s' : 'the Seedance 2.5 section of the craft rules, 4–30 s'}): its frames are whole seconds, seconds × 24 + 1.` : null,
+    isPartnerFilm(film.model) ? `It is rendered by ${film.model} (${isHappywan(film.model) ? 'HappyWan, 2–45 s' : 'the Seedance 2.5 / 2.6 section of the craft rules, 4–30 s'}): its frames are whole seconds, seconds × 24 + 1.` : null,
     `The rejected direction: ${JSON.stringify({ frames: film.frames, idea: film.idea, action: film.action, sound: film.sound })}`,
     `Reply with JSON {"diagnosis": "which words caused the defect and what you changed", "film": {"frames", "idea", "action", "sound"}}.${kind === 'loop' ? ` This loop is always ${loopFrames(film)} frames.` : ''}`,
   ].filter(Boolean).join('\n');

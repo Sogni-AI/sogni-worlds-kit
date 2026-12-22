@@ -317,7 +317,7 @@ film:
   keyframes:                  # optional: extra stills pinned inside the film
     - { image: keyframes/closer.jpg, frame: 48 }
   pushIn: { at: [0.72, 0.31], zoom: 2 }   # optional, a crossing only: it starts by moving onto this point
-  model: seedance-2-5         # optional: seedance-2-5[-uncensored] (4–30 s) or happywan[-prime|-uncensored|-prime-uncensored] (2–45 s); leave it out for H3
+  model: seedance-2-5         # optional: seedance-2-5[-uncensored] (4–30 s, 480p draft → 1080p final), seedance-2-6[-flash][-uncensored] (4–30 s, direct 1080p), or happywan[-prime|-uncensored|-prime-uncensored] (2–45 s, direct 1080p); leave it out for H3
   landing: "…"                # optional: one sentence for how it arrives on Picture 2, in place of the kit's; false for none
   camera: "…"                 # optional, a loop or moment only: its camera, in place of the locked one, back on Picture 1's framing
   allow: {}                   # optional: see below
@@ -330,12 +330,14 @@ for a crossing that leaves through a small part of an ordinary picture, and for 
 dive that stays on H3; where Seedance can be used, a dive from a map is one Seedance
 film from the whole map instead (directing-films.md › A map, and diving into it).
 `model` is `seedance-2-5` / `seedance-2-5-uncensored` (4–30 s; 480p drafts finalized
-at 1080p) or `happywan` / `happywan-prime` / `happywan-uncensored` /
-`happywan-prime-uncensored` (2–45 s; direct 1080p, accepts real human faces without a
-likeness gate; uncensored variants require `contentFilter: off`), for the shots H3
-can't carry: premium, paid in tokens even on an Unlimited plan, whole seconds
-(`frames` = seconds × 24 + 1), no keyframes, and only on a 16:9, 4:3, 1:1, 3:4 or
-9:16 canvas (directing-films.md › Seedance 2.5).
+at 1080p), `seedance-2-6` / `seedance-2-6-uncensored` / `seedance-2-6-flash` /
+`seedance-2-6-flash-uncensored` (4–30 s; direct 1080p with no draft step; uncensored
+variants share Seedance 2.5 Uncensored's one-time consent agreement), or `happywan` /
+`happywan-prime` / `happywan-uncensored` / `happywan-prime-uncensored` (2–45 s;
+direct 1080p, accepts real human faces without a likeness gate; uncensored variants
+require `contentFilter: off`), for the shots H3 can't carry: premium, paid in tokens
+even on an Unlimited plan, whole seconds (`frames` = seconds × 24 + 1), no keyframes,
+and only on a 16:9, 4:3, 1:1, 3:4 or 9:16 canvas (directing-films.md › Seedance 2.5).
 
 You write `action` and `sound`. The kit wraps them in the exact document
 MiniMax H3 expects: the alignment line that pins Picture 1 to the first frame
