@@ -1,5 +1,5 @@
 // Where everything lives. One world = one folder under worlds/<id>/.
-import { existsSync, readdirSync } from 'node:fs';
+import { existsSync, lstatSync, readdirSync, realpathSync } from 'node:fs';
 import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -61,15 +61,63 @@ export const shown = path => {
   return rel === '..' || rel.startsWith(`..${sep}`) || isAbsolute(rel) ? resolve(path) : rel;
 };
 
+function isStrictlyInside(root, target) {
+  const rel = relative(root, target);
+  return Boolean(rel) && rel !== '..' && !rel.startsWith(`..${sep}`) && !isAbsolute(rel);
+}
+
 /**
  * Is a path from world.yaml a file inside the world's folder? A plan can come
  * from someone else, so a path must never reach outside it (an absolute path,
- * or one that climbs out with ..): the kit would read that file and upload it.
+ * one that climbs out with .., or a symlink that resolves outside the world):
+ * the kit would read that file and upload it.
  */
 export function isInsideWorld(worldDir, relativePath) {
   if (typeof relativePath !== 'string' || !relativePath || isAbsolute(relativePath)) return false;
-  const rel = relative(worldDir, resolve(worldDir, relativePath));
-  return Boolean(rel) && rel !== '..' && !rel.startsWith(`..${sep}`) && !isAbsolute(rel);
+  const resolvedDir = resolve(worldDir);
+  const resolvedTarget = resolve(resolvedDir, relativePath);
+  if (!isStrictlyInside(resolvedDir, resolvedTarget)) return false;
+
+  if (!existsSync(resolvedDir)) return true;
+  let realRoot;
+  try {
+    realRoot = realpathSync(resolvedDir);
+  } catch {
+    return false;
+  }
+
+  let targetLstat = null;
+  try {
+    targetLstat = lstatSync(resolvedTarget);
+  } catch (err) {
+    if (err?.code !== 'ENOENT') return false;
+  }
+
+  if (targetLstat) {
+    try {
+      return isStrictlyInside(realRoot, realpathSync(resolvedTarget));
+    } catch {
+      // Dangling symlink or unreadable target: never admit it.
+      return false;
+    }
+  }
+
+  // Target does not exist yet: verify the nearest existing ancestor inside the
+  // world does not escape via a symlinked directory (e.g. stills -> /outside).
+  let ancestor = dirname(resolvedTarget);
+  while (ancestor !== resolvedDir && isStrictlyInside(resolvedDir, ancestor)) {
+    try {
+      lstatSync(ancestor);
+      const realAncestor = realpathSync(ancestor);
+      return realAncestor === realRoot || isStrictlyInside(realRoot, realAncestor);
+    } catch (err) {
+      if (err?.code !== 'ENOENT') return false;
+      const parent = dirname(ancestor);
+      if (parent === ancestor) break;
+      ancestor = parent;
+    }
+  }
+  return true;
 }
 
 /** The absolute path of a file named in world.yaml; throws when it points outside the world. */
