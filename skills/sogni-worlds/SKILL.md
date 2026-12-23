@@ -122,7 +122,7 @@ Rules that matter even before you open AGENTS.md:
     reference-to-video), MiniMax H3 Control (`-m minimax-h3-control --workflow v2v`,
     Unlimited — `depth`/`hed`/`mlsd`/`pose`/`inpaint`; accepts lossless moving
     `--mask-video` MP4s straight from `node world track` / SAM 3.1 Video), MiniMax
-    H3 Prism (`-m minimax-h3-r2v-prism --no-filter`, Unlimited mature R2V), LTX 2.5
+    H3 Singularity V3 (`-m minimax-h3-r2v-prism --no-filter`, Unlimited mature R2V), LTX 2.5
     & LTX 2.3 (`ltx25-22b-int8_*`, `ltx23-22b-fp8_*`, Unlimited up to 20 s; LTX 2.3
     also supports voice/persona ID-LoRA `referenceAudioIdentity`), RelayVSR
     (`--upscale-video <clip> --upscale-model relayvsr --upscale-resolution 2160`,

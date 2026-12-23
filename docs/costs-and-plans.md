@@ -60,7 +60,7 @@ its 57 films.
 ## Why the Unlimited plan
 
 On a [Sogni Unlimited plan](https://docs.sogni.ai/pricing/unlimited-plan-details/),
-MiniMax H3 (including FastH3 Reference, MiniMax H3 Control and Prism), LTX 2.5 &
+MiniMax H3 (including FastH3 Reference, MiniMax H3 Control and Singularity V3), LTX 2.5 &
 LTX 2.3, the LLMs, MiniMax Music 3, Qwen3-TTS, SAM 3 / SAM 3.1 Video, RelayVSR,
 Krea 2 (+ Krea 2 Edit V2), RTX VSR (`rtx_vsr_pro`), MOSS-Image (+ Steppe 2x),
 Ming Image 0.2 Design & Design-Layer, and Kandinsky ImageSR 2.0 are covered

@@ -242,7 +242,7 @@ Beyond the built-in pipeline, your agent can call companion Sogni models through
 `sogni-agent` for pre-ingest plates, trailers, custom V2V and sound design —
 including Krea 2 Edit V2, RTX VSR (`rtx_vsr_pro`, up to 16K image upscaling),
 MOSS-Image SFT & Steppe 2x, Ming Image 0.2 Design & Design-Layer, Kandinsky
-ImageSR 2.0, FastH3 Reference, MiniMax H3 Control & Prism, LTX 2.5 & LTX 2.3,
+ImageSR 2.0, FastH3 Reference, MiniMax H3 Control & Singularity V3, LTX 2.5 & LTX 2.3,
 RelayVSR 4K, GPT Image 2.6, Seedream 5.5, Seedance 2.6 / 2.6 Flash / 2.5 Flash,
 HappyWan, Wan 3, Seed TTS 3.0, and Seed Audio 1.5
 ([AGENTS.md › Tools beyond the pipeline](AGENTS.md#tools-beyond-the-pipeline-the-sogni-creative-agent-skill)).
