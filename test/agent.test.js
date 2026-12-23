@@ -13,8 +13,21 @@ import { recordVerdict } from '../cli/lib/takes.js';
 import { lintPlan } from '../cli/lib/lint.js';
 import { validateWorld, mediaRefs, FORMAT } from '../cli/lib/worldjson.js';
 import { tempDir, pathsAt, syntheticVideo } from './helpers.js';
+import { briefFile, confirm, loadBriefFile, readBrief, writeBrief } from '../cli/agent/brief.js';
 
 const quiet = { step() {}, ok() {}, warn() {}, info() {}, fail() {}, title() {}, next() {}, dim() {} };
+
+test('only an explicit brief supplies standing answers for this run', async () => {
+  const paths = pathsAt(tempDir('brief'));
+  const approvals = { plan: 'yes', spend: 'yes', canary: 'skip', review: 'drafts' };
+  writeBrief(paths, { about: 'A walk', approvals });
+  const saved = readBrief(paths);
+  assert.equal(saved.about, 'A walk');
+  assert.equal(saved.approvals, undefined);
+  const supplied = loadBriefFile(briefFile(paths));
+  assert.deepEqual(supplied.approvals, approvals);
+  assert.equal(await confirm(supplied, 'spend', 'Render?'), true);
+});
 
 test('extractJson finds the object in fenced, wrapped or thinking replies', () => {
   assert.deepEqual(extractJson('```json\n{"a": 1}\n```'), { a: 1 });

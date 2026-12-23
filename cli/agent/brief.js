@@ -12,7 +12,11 @@ export const briefFile = paths => join(paths.dir, 'brief.yaml');
 
 export function readBrief(paths) {
   const file = briefFile(paths);
-  return existsSync(file) ? parse(readFileSync(file, 'utf8')) ?? {} : null;
+  if (!existsSync(file)) return null;
+  const brief = parse(readFileSync(file, 'utf8')) ?? {};
+  // Resume the story. Only --brief supplies standing answers for this run.
+  delete brief.approvals;
+  return brief;
 }
 
 export function writeBrief(paths, brief) {
@@ -78,7 +82,10 @@ export async function interview(brief) {
 export async function confirm(brief, key, question) {
   const standing = brief.approvals?.[key];
   if (standing !== undefined) return standing === true || standing === 'yes' || standing === 'skip' || standing === 'drafts';
-  if (!process.stdin.isTTY) return false;
+  if (!process.stdin.isTTY) {
+    console.log(`Waiting for your answer. Run in a terminal or pass --brief <file> with approvals.${key}.`);
+    return false;
+  }
   const rl = createInterface({ input: process.stdin, output: process.stdout });
   try {
     return /^y/i.test((await rl.question(`\n${question} [y/N] `)).trim());
