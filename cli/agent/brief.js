@@ -120,7 +120,7 @@ export function placePhotos(paths, brief) {
   brief.photos.forEach((photo, index) => {
     const id = photo.id ?? slug(photo.file);
     const name = `${String(index + 1).padStart(2, '0')}-${id}${extname(photo.file).toLowerCase()}`;
-    const target = worldPath(paths, paths.photos, name);
+    const target = worldFile(paths, join('photos', name), 'photo');
     if (!existsSync(target)) {
       if (!existsSync(pictureFile(paths, brief, photo.file))) throw new Error(`The brief names a photo that is not there: ${photo.file}`);
       copyFileSync(photo.file, target, constants.COPYFILE_EXCL);

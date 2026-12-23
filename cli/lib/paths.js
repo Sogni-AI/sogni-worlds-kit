@@ -10,7 +10,7 @@ export const EXAMPLES = join(ROOT, 'examples');
 
 /** Every path inside one world's folder. Only world.yaml is written by hand. */
 export function worldPaths(id) {
-  const dir = join(WORLDS, fileName(id));
+  const dir = join(WORLDS, worldFolders().includes(id) ? id : fileName(id)); // a folder that is there keeps the name it has
   return {
     id,
     dir,
@@ -115,11 +115,12 @@ export function outsideLinks(worldDir, mayEnter = to => agreed(worldDir, to)) {
 // only to a place agreed to on this computer (trust.js), connected or not; { link, to } names one that was not. Null: any
 // other path that is not in the folder.
 function locate(rootDir, name) {
-  if (typeof name !== 'string' || !name || name.includes('\0') || win32.parse(name).root ||
-      win32.normalize(name).split('\\')[0] === '..' || (sep === '\\' && name.includes(':'))) return null;
+  if (typeof name !== 'string' || !name || name.includes('\0') || isAbsolute(name) || (sep === '\\' && name.includes(':'))) return null;
   const root = resolve(rootDir);
   const target = resolve(root, name);
   if (!isStrictlyInside(root, target)) return null;
+  // What Windows reads as a path to elsewhere is refused everywhere, unless a file here is really called that.
+  if ((win32.parse(name).root || win32.normalize(name).split('\\')[0] === '..') && !existsSync(target)) return null;
   try {
     if (!existsSync(root)) return { target };
     const realRoot = realpathSync(root);
@@ -146,8 +147,12 @@ function locate(rootDir, name) {
 /** Text with names from a world in it: control characters can't change what the terminal shows. */
 export const printable = text => text.replace(/[\p{Cc}\p{Cf}]/gu, character => `\\u{${character.codePointAt(0).toString(16)}}`);
 
-/** The command for what a world may use elsewhere: with its id, or with the whole path of a folder that is not in worlds/. */
-export const trustCommand = dir => `node world trust ${dirname(resolve(dir)) === WORLDS ? basename(dir) : `"${resolve(dir)}"`}`;
+/** The command for what a world may use elsewhere, to paste: with its id, or the whole path of a folder that is not in worlds/. */
+export function trustCommand(dir) {
+  const world = dirname(resolve(dir)) === WORLDS ? basename(dir) : resolve(dir);
+  if (/^[\w.-]+$/.test(world)) return `node world trust ${world}`;
+  return `node world trust "${sep === '/' ? world.replace(/["$`\\]/g, '\\$&') : world}"`;
+}
 
 /** What to say about a link nobody agreed to on this computer, and the command that settles it; null for any other path. */
 export function leadsOut({ dir }, name) {

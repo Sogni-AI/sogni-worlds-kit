@@ -3,9 +3,10 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
-import { basename, dirname, join } from 'node:path';
+import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, realpathSync, renameSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { basename, dirname, join, sep } from 'node:path';
 import sharp from 'sharp';
+import { parse } from 'yaml';
 import { ROOT } from '../cli/lib/paths.js';
 import { sha256, writeJson } from '../cli/lib/files.js';
 import { tempDir } from './helpers.js';
@@ -16,9 +17,10 @@ const answered = 'approvals:\n  plan: yes\n  spend: yes\n  canary: skip\n  revie
 const color = { create: { width: 1152, height: 768, channels: 3, background: '#335577' } };
 const film = action => ({ frames: 124, idea: 'x', action: `${action} It takes its time, stays in view from beginning to end, and comes to rest exactly where it was when it began.`, sound: 'Water and gulls.' });
 
-/** A kit with its own worlds/ and home folder. `record: false` is a computer where the kit has never run. */
-function makeKit({ record = true } = {}) {
-  const base = realpathSync(tempDir('kit')), root = join(base, 'kit'), home = join(base, 'home'), disk = join(base, 'disk');
+/** A kit with its own worlds/, and its own home folder or that of another kit. `record: false` is a computer where the kit has never run. */
+function makeKit({ record = true, home } = {}) {
+  const base = realpathSync(tempDir('kit')), root = join(base, 'kit'), disk = join(base, 'disk');
+  home ??= join(base, 'home');
   for (const dir of [join(root, 'worlds'), home, disk]) mkdirSync(dir, { recursive: true });
   for (const name of ['cli', 'templates', 'world.js', 'package.json']) cpSync(join(ROOT, name), join(root, name), { recursive: true });
   symlinkSync(join(ROOT, 'node_modules'), join(root, 'node_modules'), 'junction');
@@ -75,23 +77,67 @@ test('the first start on a computer lets the worlds that are already here keep w
   assert.match(kit.run(['lint', 'visitor']).all, new RegExp(`"stills" in worlds/visitor/ is a link to ${place}, outside the world\\. If you set that up yourself, run once: node world trust visitor`));
 });
 
+/** The daily update check notes every copy of the kit in the home folder. */
+const noted = (kit, ...roots) => writeJson(join(kit.home, '.config', 'sogni', 'worlds-kit-update.json'), Object.fromEntries(roots.map(root => [root, { checkedAt: 1 }])));
+
 test('the first start covers every copy of the kit that was used on this computer', () => {
-  const kit = makeKit({ record: false }), other = makeKit(), broken = join(kit.base, 'broken');
+  const kit = makeKit({ record: false }), other = makeKit({ record: false, home: kit.home });
+  const [gone, broken, empty] = ['gone', 'broken', 'empty'].map(name => join(kit.base, name));
   other.makeWorld('harbour');
   const stills = other.move('harbour', 'stills'), dir = other.world('harbour');
   writeFileSync(join(dir, 'brief.yaml'), `about: A walk.\n${answered}`);
-  mkdirSync(broken);
+  for (const root of [broken, empty]) mkdirSync(root);
   writeFileSync(join(broken, 'worlds'), 'not a folder');
-  // The daily update check notes every copy.
-  writeJson(join(kit.home, '.config', 'sogni', 'worlds-kit-update.json'), Object.fromEntries([join(kit.base, 'gone'), broken, other.root].map(root => [root, { checkedAt: 1 }])));
+  noted(kit, gone, broken, empty, other.root);
   const first = kit.run(['help']);
   assert.equal(first.status, 0, first.all);
   assert.deepEqual(first.lines, [`${LINE} Links that lead out of ${dir}/ keep working: stills → ${stills}. To undo: node world trust "${dir}" --forget`]);
-  assert.deepEqual(kit.record(), { [dir]: { outside: [stills], answers: sha256(JSON.stringify(approvals)) } });
-  const sameHome = { env: { HOME: kit.home, USERPROFILE: kit.home } };
-  assert.doesNotMatch(other.run(['lint', 'harbour'], sameHome).all, /outside the world/);
+  assert.deepEqual(kit.record(), { [dir]: { outside: [stills], answers: sha256(JSON.stringify(approvals)) }, later: [gone, broken] });
+  assert.doesNotMatch(other.run(['lint', 'harbour']).all, /outside the world/);
   assert.equal(kit.run(['trust', dir, '--forget']).status, 0);
-  assert.match(other.run(['lint', 'harbour'], sameHome).all, /outside the world/);
+  assert.match(other.run(['lint', 'harbour']).all, /outside the world/);
+});
+
+test('a copy of the kit that could not be read at the first start goes on when it starts itself', async () => {
+  const kit = makeKit({ record: false }), away = makeKit({ record: false, home: kit.home }), late = makeKit({ record: false, home: kit.home });
+  const [agent, lateAgent] = await Promise.all([away, late].map(copy => plannedWorld(copy, 'harbour', { brief: `paint:\n  concept: A harbour.\n${answered}`, painted: true })));
+  const renders = away.move('harbour', 'renders'), unplugged = `${away.root}-unplugged`;
+  noted(kit, away.root);
+  renameSync(away.root, unplugged); // its disk is not connected
+  assert.deepEqual(kit.run(['help']).lines, []);
+  assert.deepEqual(kit.record(), { later: [away.root] });
+  noted(kit, away.root, late.root); // a copy that comes after the first start is not one of them
+  assert.deepEqual(lateAgent().called, []);
+
+  renameSync(unplugged, away.root);
+  const run = agent();
+  assert.deepEqual(run.lines, [`${LINE} Links that lead out of worlds/harbour/ keep working: renders → ${renders}. To undo: node world trust harbour --forget`]);
+  assert.ok(run.called.includes(RENDERED), run.all);
+  assert.deepEqual(kit.record(), { [away.world('harbour')]: { outside: [renders], answers: sha256(JSON.stringify(approvals)) } });
+
+  // Once: a world that comes later is asked about.
+  away.makeWorld('visitor');
+  away.move('visitor', 'stills');
+  const next = away.run(['lint', 'visitor']);
+  assert.deepEqual(next.lines, []);
+  assert.match(next.all, /"stills" in worlds\/visitor\/ is a link to .*, outside the world/);
+});
+
+test('worlds/ itself can be on a disk that is not connected at the first start', () => {
+  const kit = makeKit({ record: false }), worlds = join(kit.root, 'worlds'), place = join(kit.disk, 'worlds');
+  kit.makeWorld('harbour');
+  kit.move('harbour', 'stills');
+  renameSync(worlds, `${place}-unplugged`);
+  symlinkSync(place, worlds, 'dir');
+  for (let start = 1; start < 3; start++) {
+    assert.deepEqual(kit.run(['help']).lines, []);
+    assert.deepEqual(kit.record(), { later: [kit.root] });
+  }
+  renameSync(`${place}-unplugged`, place);
+  const lint = kit.run(['lint', 'harbour']);
+  assert.equal(lint.lines.length, 1);
+  assert.doesNotMatch(lint.all, /outside the world/);
+  assert.deepEqual(Object.keys(kit.record()), [join(place, 'harbour')]);
 });
 
 test('the record is made on the first start also when no world has links', () => {
@@ -364,5 +410,41 @@ test('a numbered photo that is a link to the original keeps working, and its pla
     const ingest = kit.run(['ingest', 'harbour', '--force', 'quay']);
     assert.equal(ingest.status, 0, ingest.all);
     assert.equal(ingest.all.includes(basename(kit.disk)) || ingest.all.includes('IMG 1'), false, ingest.all);
+  }
+});
+
+const anyName = { skip: sep === '\\' && 'Windows has no such names' };
+test('ingest takes a photo whatever it is called', anyName, async () => {
+  for (const name of ['01-dawn 07:30.jpg', 'sea\\side.jpg', '01-..\\..\\x.jpg']) {
+    const kit = makeKit();
+    kit.makeWorld('harbour');
+    mkdirSync(join(kit.world('harbour'), 'photos'));
+    await sharp(color).toFile(join(kit.world('harbour'), 'photos', name));
+    for (const more of [[], ['--force', 'quay']]) {
+      const ingest = kit.run(['ingest', 'harbour', ...more]);
+      assert.equal(ingest.status, 0, ingest.all);
+    }
+    const { places } = parse(readFileSync(join(kit.world('harbour'), 'world.yaml'), 'utf8'));
+    assert.equal(places[1].photo, join('photos', name));
+    assert.ok(existsSync(join(kit.world('harbour'), places[1].still)));
+    assert.doesNotMatch(kit.run(['lint', 'harbour']).all, /outside/);
+  }
+});
+
+test('a world works whatever its folder is called', anyName, () => {
+  for (const name of ['dawn 07:30', 'sea\\side', '..\\..\\x', '"$HOME" at 7:30\\']) {
+    const kit = makeKit();
+    kit.makeWorld(name);
+    writeFileSync(join(kit.world(name), 'world.yaml'), readFileSync(join(kit.world(name), 'world.yaml'), 'utf8').replace(/^id: .*/, 'id: harbour'));
+    for (const args of [['status'], ['build'], ['ingest'], ['spend'], ['spend', name], ['trust', name]]) {
+      const run = kit.run(args);
+      assert.equal(run.status, 0, run.all);
+    }
+    // The command it prints can be pasted into a shell.
+    kit.move(name, 'stills', join(kit.disk, 'stills'));
+    const [, command] = /, outside the world\. If you set that up yourself, run once: (node world trust ".*")$/m.exec(kit.run(['lint', name]).all);
+    const pasted = spawnSync('sh', ['-c', `${command} --yes`], { cwd: kit.root, encoding: 'utf8', env: { ...process.env, HOME: kit.home } });
+    assert.equal(pasted.status, 0, `${command}\n${pasted.stderr}`);
+    assert.doesNotMatch(kit.run(['lint', name]).all, /outside/);
   }
 });

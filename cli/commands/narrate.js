@@ -1,5 +1,6 @@
 // narrate: each place's lines, spoken, with a time for every subtitle.
 import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync } from 'node:fs';
+import { join } from 'node:path';
 import { parse } from '../index.js';
 import { log } from '../lib/log.js';
 import { nextStep } from './status.js';
@@ -55,8 +56,9 @@ export const ANCHOR_SCRIPT = 'Hello, and welcome. I will be your guide today. We
 /** What a designed voice speaks once: its own `sample`, in character, or the fixed passage. */
 export const anchorScript = voice => (typeof voice?.sample === 'string' && voice.sample.trim() ? voice.sample.replace(/\s+/g, ' ').trim() : ANCHOR_SCRIPT);
 
-/** voices/<name>.designed.{wav,json}: the one sample a designed voice is cloned from. */
-export const anchorFiles = (paths, name) => ({ wav: worldPath(paths, paths.voices, `${name}.designed.wav`), json: worldPath(paths, paths.voices, `${name}.designed.json`) });
+/** voices/<name>.designed.{wav,json}: the one sample a designed voice is cloned from. The name is the one in the plan. */
+const anchorFile = (paths, name, type) => worldFile(paths, join('voices', `${name}.designed.${type}`), `voices.${name}`);
+export const anchorFiles = (paths, name) => ({ wav: anchorFile(paths, name, 'wav'), json: anchorFile(paths, name, 'json') });
 
 /** The anchor sample for a designed voice, if it exists and matches the description. */
 export function designedAnchor(paths, name, voice) {
@@ -71,7 +73,7 @@ export function designedAnchor(paths, name, voice) {
 export async function makeAnchor({ session, paths, name, voice, language }) {
   const files = anchorFiles(paths, name);
   mkdirSync(paths.voices, { recursive: true });
-  const journalPath = worldPath(paths, paths.voices, `${name}.designed.receipt.json`);
+  const journalPath = anchorFile(paths, name, 'receipt.json');
   const script = anchorScript(voice);
   // A receipt for another description or another sample is kept aside; receipts from before samples spoke the fixed passage.
   const receipt = existsSync(journalPath) ? readJson(journalPath) : null;

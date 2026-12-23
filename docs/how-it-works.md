@@ -70,9 +70,15 @@ node world trust my-trip --forget   # takes that back, and the answers saved in 
 
 The kit keeps this in `~/.config/sogni/worlds-trust.json`, outside every world. A link
 that leads somewhere else later is asked about again, and so is a new link inside a
-linked folder. `build/` can be a link; the files in it can't. Worlds that were there
-before the kit first kept this record go on as they were, also in other copies of the
-kit you have used on this computer: the first command names their links once.
+linked folder. `build/` can be a link; the files in it can't. Your yes belongs to the
+world's folder: another world put in its place may use the same links and the same
+saved answers, and anything different is asked about.
+
+Worlds that were there before the kit first kept this record go on as they were, also
+in other copies of the kit you have used on this computer: the first command names
+their links once. A copy on a disk that isn't connected at that moment follows when you
+start it again. If your home folder can't be written, nothing is remembered: each
+command says so, and the worlds that are there work as before.
 
 ## Each step
 

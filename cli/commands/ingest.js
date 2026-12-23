@@ -1,7 +1,7 @@
 import { existsSync, mkdirSync, readdirSync } from 'node:fs';
-import { extname, relative } from 'node:path';
+import { extname, join, relative } from 'node:path';
 import { parse } from '../index.js';
-import { resolveWorldId, shown, worldPath } from '../lib/paths.js';
+import { resolveWorldId, shown, worldFile, worldPath } from '../lib/paths.js';
 import { readPlan, writePlan } from '../lib/plan.js';
 import { canvasByName, canvasFor, CANVASES, delivered } from '../lib/h3.js';
 import { exposureOf, PHOTO_EXTENSIONS, planStill, readablePhoto, slug, uprightSize, writePreview, writeStill } from '../lib/stills.js';
@@ -26,7 +26,7 @@ export async function run(argv) {
   // Read every photo's upright size first: the world shares one canvas.
   const entries = [];
   for (const name of photos) {
-    const path = worldPath(paths, paths.photos, name);
+    const path = worldFile(paths, join('photos', name), 'photo'); // any name this computer allows, such as "07:30.jpg" on a Mac
     const bytes = readablePhoto(path, worldPath(paths, paths.cache), paths);
     const { width, height, metadata } = await uprightSize(bytes);
     entries.push({ name, path, bytes, width, height, metadata, placeId: slug(name) });

@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { join, sep } from 'node:path';
 import { buildFile, isInsideWorld, outsideLinks, resolveContainedFile, worldFile, worldPath } from '../cli/lib/paths.js';
 import { selectionResult } from '../cli/agent/point.js';
 import { deliveryIssues } from '../cli/lib/delivery.js';
@@ -47,6 +47,18 @@ test('new paths use the same folder rules across platforms and through missing p
     assert.equal(isInsideWorld(worldDir, file), false, file);
   }
   assert.equal(isInsideWorld(worldDir, 'stills/new/place.jpg'), true);
+  assert.equal(isInsideWorld(worldDir, join(worldDir, 'stills', 'harbour.jpg')), false, 'paths are relative to the world');
+});
+
+test('a file that is there is read whatever it is called; names the kit makes fit every platform', { skip: sep === '\\' && 'Windows has no such names' }, t => {
+  const { worldDir } = makeTempPair(t);
+  const paths = { id: 'demo', dir: worldDir };
+  for (const name of ['stills/dawn 07:30.jpg', 'stills/sea\\side.jpg', 'stills/..\\..\\x.jpg', 'C:photo.jpg', 'C:\\Pictures\\photo.jpg', '..\\photo.jpg', '\\photo.jpg']) {
+    writeFileSync(join(worldDir, name), name);
+    assert.equal(worldFile(paths, name), join(worldDir, name));
+    assert.equal(readFileSync(resolveContainedFile(worldDir, name).path, 'utf8'), name);
+    if (!name.includes('/')) assert.throws(() => worldPath(paths, worldDir, name), /single file name/);
+  }
 });
 
 test('the player reads linked files within build and leaves source photos in the world', t => {

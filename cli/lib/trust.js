@@ -1,35 +1,44 @@
 // What a person agreed to on this computer, for each world: the places outside its folder that its links may lead to, and
 // the brief whose answers and pictures count. A world can come from someone else, so this is kept outside every world.
-import { existsSync, readFileSync, realpathSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync, realpathSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { parse } from 'yaml';
 import { sha256, writeJson } from './files.js';
-import { outsideLinks, printable, ROOT, shown, trustCommand, within, worldFolders } from './paths.js';
+import { outsideLinks, printable, ROOT, shown, trustCommand, within, worldFolders, WORLDS } from './paths.js';
 import { readState } from './update-check.js';
 
 const recordFile = () => join(homedir(), '.config', 'sogni', 'worlds-trust.json');
 /** Records that could not be written, by file: they count until this process ends. */
 const unsaved = new Map();
 
-/** { "<world folder>": { outside: [places], answers: hash, files: hash } } */
+/** { "<world folder>": { outside: [places], answers: hash, files: hash }, later: [copies of the kit] } */
 export function trustRecord() {
   const file = recordFile();
   if (unsaved.has(file)) return unsaved.get(file);
-  if (!existsSync(file)) return firstRecord();
+  if (!existsSync(file)) return keepWorlds([ROOT, ...Object.keys(readState())]); // the update check knows the copies
+  let record;
   try {
-    return JSON.parse(readFileSync(file, 'utf8')) ?? {};
+    record = JSON.parse(readFileSync(file, 'utf8')) ?? {};
   } catch {
     return {}; // damaged: nothing is agreed until `node world trust` writes it anew
   }
+  const waited = record.later?.includes(ROOT) && existsSync(WORLDS); // this copy could not be read at the first start
+  return waited ? keepWorlds([ROOT], record) : record;
 }
 
-/** No record yet: the worlds that are here now keep working as they are, in every copy of the kit used on this computer. */
-function firstRecord() {
-  const record = {}, lines = [];
-  for (const root of new Set([ROOT, ...Object.keys(readState())])) { // the update check knows the copies
+/**
+ * The worlds that are in these copies of the kit now keep working as they are. At the first start on this computer that is
+ * every copy used on it; one that can't be read then (its disk is not connected) waits in `later` for its own next start.
+ */
+function keepWorlds(roots, { later = [], ...record } = {}) {
+  const lines = [], away = new Set(later);
+  for (const root of new Set(roots)) {
     let ids = [];
-    try { ids = worldFolders(join(root, 'worlds')); } catch { /* a copy that can't be read from here */ }
+    away.delete(root);
+    try {
+      if (readdirSync(root).includes('worlds')) ids = worldFolders(realpathSync(join(root, 'worlds')));
+    } catch { away.add(root); }
     for (const dir of ids.map(id => join(root, 'worlds', id))) {
       const links = outsideLinks(dir, () => true);
       let given = {};
@@ -40,6 +49,7 @@ function firstRecord() {
       lines.push(`[sogni-worlds] Links that lead out of ${shown(dir)}/ keep working: ${some}${links.length > 5 ? ` and ${links.length - 5} more` : ''}. To undo: ${trustCommand(dir)} --forget`);
     }
   }
+  if (away.size) record.later = [...away];
   if (save(record)) for (const line of lines) console.error(printable(line));
   return record;
 }

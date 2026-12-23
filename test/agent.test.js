@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync, mkdirSync, readFileSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { join, sep } from 'node:path';
 import sharp from 'sharp';
 import { checkShape, extractJson, grammarOf } from '../cli/lib/llm.js';
 import { placeProblems, routesFor } from '../cli/agent/write.js';
@@ -85,6 +85,18 @@ test('photos named in the brief are copied in once, and only into this world', (
   placePhotos(fresh, brief);
   assert.equal(readFileSync(join(fresh.photos, '01-hill.jpg'), 'utf8'), 'hill');
   assert.doesNotThrow(() => placePhotos(fresh, brief));
+});
+
+test('a photo keeps the id the brief gives it', { skip: sep === '\\' && 'Windows has no such names' }, () => {
+  const paths = pathsAt(tempDir('photo-id')), file = join(tempDir('original'), 'ferry.jpg');
+  writeFileSync(file, 'ferry');
+  for (const id of ['7:30 ferry', 'sea\\side']) {
+    const brief = { photos: [{ file, id }] };
+    keepGiven(paths, brief, {});
+    placePhotos(paths, brief);
+    assert.equal(readFileSync(join(paths.photos, `01-${id}.jpg`), 'utf8'), 'ferry');
+  }
+  assert.throws(() => placePhotos(paths, { photos: [{ file, id: '../../../../ferry' }] }), /outside worlds\/test\//);
 });
 
 test('extractJson finds the object in fenced, wrapped or thinking replies', () => {

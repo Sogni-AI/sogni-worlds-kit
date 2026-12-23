@@ -1,10 +1,10 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdirSync, symlinkSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { existsSync, mkdirSync, symlinkSync, writeFileSync } from 'node:fs';
+import { join, sep } from 'node:path';
 import { ending } from '../cli/lib/audio.js';
 import { ffmpeg } from '../cli/lib/media.js';
-import { ANCHOR_SCRIPT, anchorFiles, anchorScript, designedAnchor, narratePlace, voiceRequest } from '../cli/commands/narrate.js';
+import { ANCHOR_SCRIPT, anchorFiles, anchorScript, designedAnchor, makeAnchor, narratePlace, voiceRequest } from '../cli/commands/narrate.js';
 import { pathsAt, tempDir } from './helpers.js';
 
 const RATE = 24000;
@@ -78,6 +78,21 @@ test('a designed voice is designed on its own sample; a voice without one keeps 
   writeFileSync(files.json, JSON.stringify({ design, script: sample }));
   assert.equal(designedAnchor(paths, 'keeper', { design, sample }).transcript, sample);
   assert.equal(voiceRequest({ voices: { keeper: { design, sample } } }, paths, place).request.referenceText, sample, 'every line is cloned from the in-character recording');
+});
+
+test('a designed voice keeps the name it has in the plan', { skip: sep === '\\' && 'Windows has no such names' }, async () => {
+  const paths = pathsAt(tempDir('voice-name'));
+  const voice = { design: 'A calm woman.' };
+  const session = { username: 'you', billing: { mode: 'tokens', tokenType: 'spark' }, client: { projects: { create: async () => { throw new Error('stop here'); } } } };
+  for (const name of ['Anna: old', 'sea\\side']) {
+    await assert.rejects(makeAnchor({ session, paths, name, voice, language: 'auto' }), /stop here/);
+    assert.ok(existsSync(join(paths.voices, `${name}.designed.receipt.json`)));
+    const files = anchorFiles(paths, name);
+    writeFileSync(files.wav, 'wav');
+    writeFileSync(files.json, JSON.stringify({ design: voice.design, script: ANCHOR_SCRIPT }));
+    assert.equal(designedAnchor(paths, name, voice).file, join(paths.voices, `${name}.designed.wav`));
+  }
+  assert.throws(() => anchorFiles(paths, '../../guide'), /outside worlds\/test\//);
 });
 
 test('solo, conversation and quote use recordings from this world', async () => {
