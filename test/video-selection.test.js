@@ -10,6 +10,7 @@ import { waitForProject } from '../cli/lib/sogni.js';
 import { ApiError } from '@sogni-ai/sogni-client';
 import { maskVideoOutlines, outlineBox, TRACE_VERSION, trackingSourceFile, usableTracking, validateTrackingReceipt,
   videoSelectionAction, videoSelectionHash, videoSelectionPrompt } from '../cli/lib/video-selection.js';
+import './helpers.js'; // a home folder of its own
 
 function fixture(t) {
   const dir = mkdtempSync(join(tmpdir(), 'sogni-video-selection-'));
@@ -282,7 +283,7 @@ test('re-tracing refuses a selections folder linked outside the world', async t 
   rmSync(video, { recursive: true });
   symlinkSync(outside, video);
   const previous = { file: join(video, readdirSync(outside).find(n => n.endsWith('.attempt.json'))), journal: readJson(join(f.paths.selections, f.task.key + '.video.json')) };
-  await assert.rejects(retraceFromMask(f.paths, f.task.key, previous, f.deps.trace), /inside this world/);
+  await assert.rejects(retraceFromMask(f.paths, f.task.key, previous, f.deps.trace), /"selections\/video" in .* is a link to .*, outside the world/);
   assert.ok(!readdirSync(outside).some(n => n.endsWith('.outlines.json')), 'nothing written through the link');
 });
 

@@ -15,22 +15,22 @@
 // Verdicts are pinned to the exact file (its SHA-256), never to a name, so a
 // re-rendered file can never inherit an approval it did not earn.
 import { existsSync, readdirSync, statSync } from 'node:fs';
-import { join, resolve } from 'node:path';
+import { resolve } from 'node:path';
 import { readJson, sha256File, writeJson } from './files.js';
-import { ROOT, worldFile } from './paths.js';
+import { ROOT, worldFile, worldPath } from './paths.js';
 import { isDraft } from './seedance.js';
 
 export const VERDICTS = ['approved', 'rejected', 'passed'];
 
 export const takeFiles = (paths, film, take) => {
-  const base = join(paths.renders, film, `take-${take}`);
+  const file = ext => worldPath(paths, paths.renders, film, `take-${take}.${ext}`);
   // back: a close look's film played backwards (what puts the object down), made by screen for the review.
   // start: the crop a push-in lands on, as sent: the take's first picture (docs/world-yaml.md › pushIn).
-  return { journal: `${base}.json`, video: `${base}.mp4`, screen: `${base}.screen.json`, sheet: `${base}.sheet.jpg`, back: `${base}.back.mp4`, start: `${base}.start.jpg` };
+  return { journal: file('json'), video: file('mp4'), screen: file('screen.json'), sheet: file('sheet.jpg'), back: file('back.mp4'), start: file('start.jpg') };
 };
 
-export const verdictsFile = paths => join(paths.review, 'verdicts.json');
-export const notesFile = paths => join(paths.review, 'notes.json');
+export const verdictsFile = paths => worldPath(paths, paths.review, 'verdicts.json');
+export const notesFile = paths => worldPath(paths, paths.review, 'notes.json');
 export const readVerdicts = paths => readJson(verdictsFile(paths), {});
 export const readNotes = paths => readJson(notesFile(paths), {});
 
@@ -41,9 +41,9 @@ export function recordVerdict(paths, sha, entry) {
   writeJson(verdictsFile(paths), verdicts);
 }
 
-export const stillNotesFile = paths => join(paths.review, 'still-notes.json');
+export const stillNotesFile = paths => worldPath(paths, paths.review, 'still-notes.json');
 export const readStillNotes = paths => readJson(stillNotesFile(paths), {});
-export const marksDir = paths => join(paths.review, 'marks');
+export const marksDir = paths => worldPath(paths, paths.review, 'marks');
 
 /** Add a note to a take. `extra` carries an area note's { time, box, image }. Returns the note. */
 export function addNote(paths, sha, by, text, extra = {}) {
@@ -73,6 +73,16 @@ export function normalBox(box) {
   return [x, y, w, h].map(n => Math.round(n * 10000) / 10000);
 }
 
+/** Marks and screen strips are saved as repo-relative paths (shown). Null when it is not in this world (its folder was renamed). */
+export function takeImage(take, name) {
+  const dir = resolve(take.files.video, '../../..'); // renders/<film>/take-<n>.mp4
+  try {
+    return worldPath({ dir }, resolve(ROOT, name));
+  } catch {
+    return null;
+  }
+}
+
 /**
  * The person's area notes on a take, for an agent to act on: each with the frame
  * it was drawn on (an absolute path, when that picture still exists). Notes an
@@ -80,7 +90,7 @@ export function normalBox(box) {
  */
 export function personsMarks(take) {
   return take.notes.filter(note => note.by !== 'agent' && note.box).map(note => {
-    const image = note.image ? resolve(ROOT, note.image) : null;
+    const image = note.image ? takeImage(take, note.image) : null;
     return { take: take.take, time: note.time ?? null, text: note.text, box: note.box, image: image && existsSync(image) ? image : null };
   });
 }
@@ -102,7 +112,7 @@ export function describeNote(note) {
  * `stale`: it no longer fits, so it counts as neither approved nor waiting.
  */
 export function listTakes(paths, film, verdicts = readVerdicts(paths), notes = readNotes(paths), filmPlan = null) {
-  const dir = join(paths.renders, film);
+  const dir = worldPath(paths, paths.renders, film);
   if (!existsSync(dir)) return [];
   const ends = filmPlan ? endShas(paths, filmPlan) : null;
   return readdirSync(dir)

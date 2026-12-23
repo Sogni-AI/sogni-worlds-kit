@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdirSync, readFileSync, statSync } from 'node:fs';
-import { join } from 'node:path';
+import { existsSync, mkdirSync, readFileSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
+import { join, sep } from 'node:path';
 import sharp from 'sharp';
 import { checkShape, extractJson, grammarOf } from '../cli/lib/llm.js';
 import { placeProblems, routesFor } from '../cli/agent/write.js';
@@ -13,8 +13,91 @@ import { recordVerdict } from '../cli/lib/takes.js';
 import { lintPlan } from '../cli/lib/lint.js';
 import { validateWorld, mediaRefs, FORMAT } from '../cli/lib/worldjson.js';
 import { tempDir, pathsAt, syntheticVideo } from './helpers.js';
+import { briefFile, confirm, keepGiven, loadBriefFile, ownAnswers, pictureFile, placePhotos, readBrief, writeBrief } from '../cli/agent/brief.js';
 
 const quiet = { step() {}, ok() {}, warn() {}, info() {}, fail() {}, title() {}, next() {}, dim() {} };
+
+test('saved answers count in later runs when they were given on this computer', async t => {
+  const lines = [];
+  t.mock.method(console, 'log', line => lines.push(line));
+  const paths = pathsAt(tempDir('brief')), other = pathsAt(tempDir('brief-other'));
+  const approvals = { plan: 'yes', spend: 'yes', canary: 'skip', review: 'drafts' };
+  for (const world of [paths, other]) writeBrief(world, { about: 'A walk', approvals });
+  const saved = readBrief(paths);
+  assert.deepEqual(saved, { about: 'A walk', approvals });
+
+  // A run without --brief: nobody here gave these.
+  keepGiven(paths, { ...saved }, saved);
+  const unknown = ownAnswers(paths, saved);
+  assert.equal(await confirm(unknown, 'plan', 'This plan?'), false);
+  assert.equal(await confirm(unknown, 'spend', 'Render?'), false);
+  assert.match(lines[0], /^The answers saved in .*brief\.yaml were not given on this computer, so they are not used\. To use them: node world agent test --brief .*brief\.yaml$/);
+  assert.deepEqual(lines.slice(1), ['plan', 'spend'].map(key => `Waiting for your answer. Run in a terminal or pass --brief <file> with approvals.${key}.`));
+
+  // Given with --brief: they count in that run and in the next ones, for this world and as they are.
+  keepGiven(paths, { ...saved, ...loadBriefFile(briefFile(paths)) }, saved);
+  assert.equal(await confirm(ownAnswers(paths, readBrief(paths)), 'spend', 'Render?'), true);
+  assert.equal(ownAnswers(paths, { ...saved, approvals: { ...approvals, review: 'yes' } }).approvals, undefined);
+  assert.equal(ownAnswers(other, readBrief(other)).approvals, undefined);
+  const without = { about: 'A walk' };
+  assert.equal(ownAnswers(paths, without), without, 'the answers were taken out of the file: nothing to explain');
+});
+
+test('a picture outside the world is read when the brief that names it was given on this computer', () => {
+  const paths = pathsAt(tempDir('picture-brief'));
+  const file = join(tempDir('pictures'), 'hill.jpg');
+  writeFileSync(file, 'hill');
+  mkdirSync(paths.photos, { recursive: true });
+  writeFileSync(join(paths.photos, '01-hill.jpg'), 'copied before');
+  writeBrief(paths, { photos: [{ file }] });
+  const saved = readBrief(paths);
+  assert.doesNotThrow(() => placePhotos(paths, saved), 'a picture that is already in photos/ needs nothing');
+  const more = { photos: [{ file }, { file: join(paths.dir, 'own', 'lake.jpg') }, { file: file.replace('hill', 'sea') }] };
+  mkdirSync(join(paths.dir, 'own'));
+  writeFileSync(more.photos[1].file, 'lake');
+  writeFileSync(more.photos[2].file, 'sea');
+  // Added to brief.yaml, but not on this computer.
+  keepGiven(paths, more, more);
+  assert.throws(() => placePhotos(paths, more), /brief\.yaml names .*sea\.jpg, outside this world, and was not given on this computer\. If you want that picture in this world: node world agent test --brief /);
+  assert.equal(readFileSync(join(paths.photos, '02-lake.jpg'), 'utf8'), 'lake', 'one inside the world needs nothing');
+  assert.equal(existsSync(join(paths.photos, '03-sea.jpg')), false);
+  assert.throws(() => pictureFile(paths, { paint: { references: [{ file }] } }, file), /was not given on this computer/);
+  assert.throws(() => pictureFile(paths, more, '/pictures/\u001b[2Khill.jpg'), /names \/pictures\/\\u\{1b\}\[2Khill\.jpg, outside this world/, 'the name is shown as it is');
+  keepGiven(paths, more, saved);
+  placePhotos(paths, more);
+  assert.equal(readFileSync(join(paths.photos, '03-sea.jpg'), 'utf8'), 'sea');
+});
+
+test('photos named in the brief are copied in once, and only into this world', () => {
+  const paths = pathsAt(tempDir('photo-brief'));
+  const other = tempDir('original');
+  const file = join(other, 'hill.jpg');
+  writeFileSync(file, 'hill');
+  const brief = { photos: [{ file }] };
+  mkdirSync(paths.photos, { recursive: true });
+  keepGiven(paths, brief, {});
+  symlinkSync(join(other, 'later.jpg'), join(paths.photos, '01-hill.jpg'));
+  assert.throws(() => placePhotos(paths, brief), /outside/);
+  assert.equal(existsSync(join(other, 'later.jpg')), false);
+  const fresh = pathsAt(tempDir('photo-import'));
+  mkdirSync(fresh.photos);
+  keepGiven(fresh, brief, {});
+  placePhotos(fresh, brief);
+  assert.equal(readFileSync(join(fresh.photos, '01-hill.jpg'), 'utf8'), 'hill');
+  assert.doesNotThrow(() => placePhotos(fresh, brief));
+});
+
+test('a photo keeps the id the brief gives it', { skip: sep === '\\' && 'Windows has no such names' }, () => {
+  const paths = pathsAt(tempDir('photo-id')), file = join(tempDir('original'), 'ferry.jpg');
+  writeFileSync(file, 'ferry');
+  for (const id of ['7:30 ferry', 'sea\\side']) {
+    const brief = { photos: [{ file, id }] };
+    keepGiven(paths, brief, {});
+    placePhotos(paths, brief);
+    assert.equal(readFileSync(join(paths.photos, `01-${id}.jpg`), 'utf8'), 'ferry');
+  }
+  assert.throws(() => placePhotos(paths, { photos: [{ file, id: '../../../../ferry' }] }), /outside worlds\/test\//);
+});
 
 test('extractJson finds the object in fenced, wrapped or thinking replies', () => {
   assert.deepEqual(extractJson('```json\n{"a": 1}\n```'), { a: 1 });

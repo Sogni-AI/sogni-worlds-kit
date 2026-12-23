@@ -1,7 +1,7 @@
 import { existsSync, mkdirSync, readdirSync } from 'node:fs';
 import { extname, join, relative } from 'node:path';
 import { parse } from '../index.js';
-import { resolveWorldId, shown } from '../lib/paths.js';
+import { resolveWorldId, shown, worldFile, worldPath } from '../lib/paths.js';
 import { readPlan, writePlan } from '../lib/plan.js';
 import { canvasByName, canvasFor, CANVASES, delivered } from '../lib/h3.js';
 import { exposureOf, PHOTO_EXTENSIONS, planStill, readablePhoto, slug, uprightSize, writePreview, writeStill } from '../lib/stills.js';
@@ -18,7 +18,7 @@ export async function run(argv) {
   const { doc, plan, paths } = readPlan(id);
   const force = new Set(values.force ?? []);
 
-  const photos = existsSync(paths.photos)
+  const photos = existsSync(worldPath(paths, paths.photos))
     ? readdirSync(paths.photos).filter(name => PHOTO_EXTENSIONS.includes(extname(name).toLowerCase()) && !name.startsWith('.')).sort((a, b) => a.localeCompare(b, undefined, { numeric: true }))
     : [];
   if (!photos.length && !plan.places.length) throw new Error(`No photos in ${shown(paths.photos)}/ yet (JPEG, PNG, HEIC, WebP or TIFF, full size)`);
@@ -26,8 +26,8 @@ export async function run(argv) {
   // Read every photo's upright size first: the world shares one canvas.
   const entries = [];
   for (const name of photos) {
-    const path = join(paths.photos, name);
-    const bytes = readablePhoto(path, paths.cache);
+    const path = worldFile(paths, join('photos', name), 'photo'); // any name this computer allows, such as "07:30.jpg" on a Mac
+    const bytes = readablePhoto(path, worldPath(paths, paths.cache), paths);
     const { width, height, metadata } = await uprightSize(bytes);
     entries.push({ name, path, bytes, width, height, metadata, placeId: slug(name) });
   }
@@ -51,9 +51,9 @@ export async function run(argv) {
   const target = delivered(canvas);
   log.step(`Canvas ${canvas.name} (${canvasText}); stills are written at up to ${target.width}×${target.height}, the size the films arrive at`);
 
-  mkdirSync(paths.stills, { recursive: true });
-  mkdirSync(join(paths.cache, 'preview'), { recursive: true });
-  const indexPath = join(paths.stills, 'index.json');
+  mkdirSync(worldPath(paths, paths.stills), { recursive: true });
+  mkdirSync(worldPath(paths, paths.cache, 'preview'), { recursive: true });
+  const indexPath = worldPath(paths, paths.stills, 'index.json');
   const index = readJson(indexPath, {});
   const usedIds = new Set(plan.places.map(place => place.id));
   const placesNode = doc.get('places', true);
@@ -72,7 +72,7 @@ export async function run(argv) {
       usedIds.add(placeId);
     }
     const stillRelative = `stills/${placeId}.jpg`;
-    const stillPath = join(paths.dir, stillRelative);
+    const stillPath = worldPath(paths, paths.stills, `${placeId}.jpg`);
     const layout = planStill(entry.width, entry.height, canvas);
 
     if (existsSync(stillPath) && !force.has(placeId)) {
@@ -82,7 +82,7 @@ export async function run(argv) {
       if (layout.removed > 0.08) log.warn(`${entry.name}: the ${canvas.name} crop removes ${(layout.removed * 100).toFixed(0)}% of the photo — consider --canvas ${canvasFor(entry.width, entry.height).name}`);
       if (layout.small) log.warn(`${entry.name}: only ${layout.crop.width}×${layout.crop.height} after cropping — below the ${canvas.width}×${canvas.height} canvas; films will look soft. Use a larger original if you have one`);
       await writeStill(entry.bytes, layout, stillPath);
-      await writePreview(stillPath, join(paths.cache, 'preview', `${placeId}.jpg`));
+      await writePreview(stillPath, worldPath(paths, paths.cache, 'preview', `${placeId}.jpg`));
       index[placeId] = {
         photo: photoRelative,
         photoSha256: sha256(entry.bytes),
@@ -125,7 +125,7 @@ export async function run(argv) {
   if (smaller.length) {
     log.info(`Smaller than the films (${target.width}×${target.height}): ${smaller.join('; ')}. That works — stills are never enlarged — but a larger original of the same photo looks sharper.`);
   }
-  log.info(`Full-size stills: ${shown(paths.stills)}/   1024-px copies for vision models that cap image size: ${shown(join(paths.cache, 'preview'))}/`);
+  log.info(`Full-size stills: ${shown(paths.stills)}/   1024-px copies for vision models that cap image size: ${shown(worldPath(paths, paths.cache, 'preview'))}/`);
   log.next(nextStep(id));
   return 0;
 }

@@ -1,11 +1,12 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, mkdirSync, readFileSync, writeFileSync, rmSync } from 'node:fs';
+import { mkdtempSync, mkdirSync, readFileSync, symlinkSync, writeFileSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { execFile, execFileSync } from 'node:child_process';
 import { importSpendingJournals, recordAttempt, recordCoverage, recordFunding, recordRefund, recordSelection, readSpending, spendingReport, spendingFile, trackSpending } from '../cli/lib/spending.js';
 import { fetchStoredRecord } from '../cli/lib/sogni.js';
+import { trustLinks } from './helpers.js';
 
 const dir = () => mkdtempSync(join(tmpdir(), 'world-spend-'));
 const receipt = (projectId, usd, extra = {}) => ({ provider: 'sogni', projectId, kind: 'video', model: 'seedance', currency: 'spark', status: 'completed', charge: { usd, tokens: '1000', currency: 'spark' }, ...extra });
@@ -125,6 +126,25 @@ test('subscription value is separate from charged tokens; missing cost lookup pr
     assert.equal(report.project.planValueUSD, subscription ? '10' : '0');
     assert.equal(warnings.length, subscription ? 0 : 1);
   }
+});
+
+test('a project keeps its spending record when renders/ and spending/ are on another disk', () => {
+  const root = dir(), disk = dir();
+  mkdirSync(join(disk, 'renders', 'old'), { recursive: true });
+  mkdirSync(join(disk, 'spending'));
+  for (const name of ['renders', 'spending']) symlinkSync(join(disk, name), join(root, name), 'dir');
+  writeFileSync(join(disk, 'renders', 'old', 'take-1.json'), JSON.stringify({ projectId: 'old', model: 'video-model', status: 'completed' }));
+  assert.throws(() => importSpendingJournals(root), /"spending" in .* is a link to .*spending, outside the world\. .*: node world trust "/);
+  trustLinks(root);
+  importSpendingJournals(root);
+  assert.equal(spendingReport(root).project.attempts, 1);
+  assert.match(readFileSync(join(disk, 'spending', 'ledger.jsonl'), 'utf8'), /"projectId":"old"/);
+  // The record itself is a file in that folder.
+  rmSync(spendingFile(root));
+  writeFileSync(join(disk, 'other.txt'), 'other');
+  symlinkSync(join(disk, 'other.txt'), join(disk, 'spending', 'ledger.jsonl'));
+  assert.throws(() => recordAttempt(root, receipt('new', '1')), /"spending\/ledger\.jsonl" in .* is a link to .*other\.txt, outside the world/);
+  assert.equal(readFileSync(join(disk, 'other.txt'), 'utf8'), 'other');
 });
 
 test('local legacy migration is idempotent, keeps quotes separate and never reads media or follows symlinks', async () => {

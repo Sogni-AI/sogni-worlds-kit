@@ -1,11 +1,11 @@
 // export: a folder you can put on any static host.
-import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
-import { dirname, join, relative, resolve, sep } from 'node:path';
+import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
+import { join, relative, resolve, sep } from 'node:path';
 import { parse } from '../index.js';
 import { log } from '../lib/log.js';
 import { gather, nextStep } from './status.js';
-import { ROOT, resolveContainedFile, resolveWorldId, worldPaths, shown } from '../lib/paths.js';
-import { readJson } from '../lib/files.js';
+import { ROOT, buildFile, resolveContainedFile, resolveWorldId, worldPaths, shown } from '../lib/paths.js';
+import { copyInto, readJson } from '../lib/files.js';
 import { validateWorld, mediaRefs, isRemote } from '../lib/worldjson.js';
 import { deliveryIssues, strayPngs, SOCIAL, DELIVERY_FIX } from '../lib/delivery.js';
 import { runVite } from '../lib/player.js';
@@ -122,7 +122,7 @@ export async function run(argv) {
   const page = values.url === undefined ? null : publicPage(values.url);
   const id = resolveWorldId(world);
   const paths = worldPaths(id);
-  const worldFile = join(paths.build, 'world.json');
+  const worldFile = buildFile(paths, 'world.json');
   if (!existsSync(worldFile)) {
     log.fail(`${shown(worldFile)} does not exist yet.`);
     log.next(gather(id).byState.approved.length ? `node world build ${id}` : nextStep(id));
@@ -154,7 +154,7 @@ export async function run(argv) {
 
 /** Build the player into `out`, copy the world beside it and give the page the world's preview tags. */
 export async function exportWorld({ paths, out, url = null }) {
-  const worldFile = join(paths.build, 'world.json');
+  const worldFile = buildFile(paths, 'world.json');
   const data = readJson(worldFile);
   const issues = validateWorld(data);
   if (issues.length) throw new Error(`build/world.json is not valid: ${issues[0]}. Run: node world build ${paths.id}`);
@@ -164,6 +164,9 @@ export async function exportWorld({ paths, out, url = null }) {
   const { issues: delivery, remote } = await deliveryIssues(data, paths.build);
   if (delivery.length) throw new Error([`Not exported: build/ would serve media outside the web formats (${delivery.length} problem${delivery.length === 1 ? '' : 's'}):`,
     ...delivery.map(issue => `  ${issue}`), DELIVERY_FIX.replace('node world build', `node world build ${paths.id}`)].join('\n'));
+
+  const socialChecked = resolveContainedFile(paths.build, SOCIAL.file);
+  if (!socialChecked.ok && socialChecked.reason === 'outside') throw new Error(`world.json points outside build/: ${SOCIAL.file}`);
 
   // The player (vite empties the folder first).
   log.step('Building the player');
@@ -175,7 +178,7 @@ export async function exportWorld({ paths, out, url = null }) {
 
   // The world and everything it plays.
   log.step('Copying the world');
-  copyFileSync(worldFile, join(out, 'world.json'));
+  copyInto(out, worldFile, join(out, 'world.json'));
   let copied = 0;
   for (const ref of mediaRefs(data)) {
     if (isRemote(ref)) continue;
@@ -184,15 +187,11 @@ export async function exportWorld({ paths, out, url = null }) {
       if (checked.reason === 'missing') throw new Error(`world.json plays ${ref}, which is missing from build/. Run: node world build ${paths.id}`);
       throw new Error(`world.json points outside build/: ${ref}`);
     }
-    const target = join(out, ref);
-    mkdirSync(dirname(target), { recursive: true });
-    copyFileSync(checked.path, target);
+    copyInto(out, checked.path, join(out, ref));
     copied++;
   }
-  const socialChecked = resolveContainedFile(paths.build, SOCIAL.file);
-  if (!socialChecked.ok && socialChecked.reason === 'outside') throw new Error(`world.json points outside build/: ${SOCIAL.file}`);
   const social = socialChecked.ok;
-  if (social) copyFileSync(socialChecked.path, join(out, SOCIAL.file));
+  if (social) copyInto(out, socialChecked.path, join(out, SOCIAL.file));
   // The page's preview: its cover is the social card, or the opening still for a world built without one.
   const index = join(out, 'index.html');
   const cover = social ? SOCIAL.file : data.places.find(place => place.id === data.start).still;

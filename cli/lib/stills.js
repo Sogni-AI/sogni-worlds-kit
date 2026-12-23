@@ -6,6 +6,7 @@ import { spawnSync } from 'node:child_process';
 import { basename, extname, join } from 'node:path';
 import sharp from 'sharp';
 import exifReader from 'exif-reader';
+import { worldPath } from './paths.js';
 import { delivered } from './h3.js';
 
 export const PHOTO_EXTENSIONS = ['.jpg', '.jpeg', '.png', '.heic', '.heif', '.webp', '.tif', '.tiff', '.avif'];
@@ -19,10 +20,10 @@ export const slug = name => basename(name, extname(name)).normalize('NFKD').repl
  * The bytes sharp can read. HEIC needs converting first: sharp's prebuilt
  * binaries cannot decode it, macOS `sips` can. Elsewhere, export JPEGs.
  */
-export function readablePhoto(path, cacheDir) {
+export function readablePhoto(path, cacheDir, paths = { dir: cacheDir }) {
   const extension = extname(path).toLowerCase();
   if (extension !== '.heic' && extension !== '.heif') return readFileSync(path);
-  const converted = join(cacheDir, 'heic', `${slug(path)}.jpg`);
+  const converted = worldPath(paths, cacheDir, 'heic', `${slug(path)}.jpg`);
   if (!existsSync(converted)) {
     mkdirSync(join(cacheDir, 'heic'), { recursive: true });
     const result = spawnSync('sips', ['-s', 'format', 'jpeg', '-s', 'formatOptions', '100', path, '--out', converted], { stdio: 'ignore' });

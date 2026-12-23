@@ -5,9 +5,10 @@
 //   npm run build:player        a static player that reads ./world.json beside it (what `node world export` uses)
 import { createReadStream, existsSync, statSync } from 'node:fs';
 import type { IncomingMessage, ServerResponse } from 'node:http';
-import { extname, join, resolve, sep } from 'node:path';
+import { extname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { defineConfig, type Plugin } from 'vite';
+import { buildFile, worldFile, worldPaths } from '../cli/lib/paths.js';
 
 const PLAYER = fileURLToPath(new URL('.', import.meta.url));
 const REPO = resolve(PLAYER, '..');
@@ -19,7 +20,6 @@ const TYPES: Record<string, string> = {
 };
 
 const EXAMPLES = join(REPO, 'examples');
-const WORLDS = join(REPO, 'worlds');
 
 /**
  * The file a request may read, or null. Only two places are served: examples/**
@@ -37,10 +37,14 @@ export function servableFile(rawUrl: string): string | null {
   }
   const segments = url.split(/[\\/]+/).filter(Boolean);
   if (segments.some(segment => segment.startsWith('.') || segment.includes('\0'))) return null;
-  const file = resolve(REPO, ...segments);
-  const inside = (root: string) => file.startsWith(root + sep);
-  if (segments[0] === 'examples' && inside(EXAMPLES)) return file;
-  if (segments[0] === 'worlds' && segments.length >= 4 && segments[2] === 'build' && inside(join(WORLDS, segments[1], 'build'))) return file;
+  try {
+    if (segments[0] === 'examples') return worldFile({ dir: EXAMPLES }, segments.slice(1).join('/'));
+    if (segments[0] === 'worlds' && segments.length >= 4 && segments[2] === 'build') {
+      return buildFile(worldPaths(segments[1]), segments.slice(3).join('/'));
+    }
+  } catch {
+    return null;
+  }
   return null;
 }
 

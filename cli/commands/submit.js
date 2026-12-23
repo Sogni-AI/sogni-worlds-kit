@@ -1,11 +1,10 @@
 // Prepare a gallery listing. A person signs in and submits it in their browser.
 import { existsSync } from 'node:fs';
-import { join } from 'node:path';
 import { spawn } from 'node:child_process';
 import { parse } from '../index.js';
 import { log } from '../lib/log.js';
 import { readJson } from '../lib/files.js';
-import { listWorlds, resolveWorldId, worldPaths } from '../lib/paths.js';
+import { buildFile, listWorlds, resolveWorldId, worldPaths } from '../lib/paths.js';
 import { validateWorld } from '../lib/worldjson.js';
 import { asDirectory, isPublicHttps } from '../lib/links.js';
 import { galleryIssues, galleryLength, LIMITS, linkProblem } from '../lib/gallery.js';
@@ -330,13 +329,13 @@ export async function run(argv) {
   let url;
   if (submissionMode(world, values) === 'external') url = await runExternal(world, values);
   else {
-    const id = resolveWorldId(world), file = join(worldPaths(id).build, 'world.json');
+    const id = resolveWorldId(world), paths = worldPaths(id), file = buildFile(paths, 'world.json');
     if (!existsSync(file)) throw new Error(`Build your world first: node world build ${id}`);
-    const build = worldPaths(id).build, data = readJson(file);
-    const cover = existsSync(join(build, SOCIAL.file)) ? SOCIAL.file : null;
+    const data = readJson(file);
+    const cover = existsSync(buildFile(paths, SOCIAL.file)) ? SOCIAL.file : null;
     // The preview loop: --preview, or the opening place's loop when it qualifies (the same one export names as og:video).
     const given = values.preview === undefined ? null : givenPreview(values.preview);
-    const auto = given ? null : await previewLoop(data, build);
+    const auto = given ? null : await previewLoop(data, paths.build);
     url = submissionUrl(data, values.url, { cover, preview: given ?? auto.preview?.ref ?? null });
     const previewUrl = new URL(url).searchParams.get('previewUrl');
     if (previewUrl) log.info(`Preview loop: ${previewUrl}${given ? '' : `  (the opening place's loop, ${auto.preview.ref})`}`);

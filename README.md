@@ -282,7 +282,7 @@ collectible figures: [docs/agent.md](docs/agent.md).
 
 | Step | Command | What it does |
 | --- | --- | --- |
-| Set up | `node world setup` · `doctor` · `update` | API key, plan, skill install, health check, get the newest kit |
+| Set up | `node world setup` · `doctor` · `update` · `trust` | API key, plan, skill install, health check, get the newest kit, use folders a world keeps elsewhere |
 | Plan | `new` · `ingest` · `lint` · `story` · `plan` · `quote` | Create a world, make stills, check the plan, have an editor read a made-up story, show the plan, price it |
 | Make | `select` · `render` · `track` · `figures` · `narrate` · `music` | Outlines, films, moving click targets, 3D collectibles, voice, score |
 | Judge | `screen` · `joins` · `audit-clicks` · `note` · `reject` · `review` | Automatic checks, every cut of a stitched film on both sides, does each film answer its click, agent notes, your verdicts and area notes |

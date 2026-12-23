@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { existsSync, mkdirSync, readFileSync, renameSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, renameSync, symlinkSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import sharp from 'sharp';
 import { exportWorld, hostWarnings, publicPage, withPreviewTags } from '../cli/commands/export.js';
@@ -9,11 +9,26 @@ import { videoArgs } from '../cli/lib/delivery.js';
 import { ffmpeg } from '../cli/lib/media.js';
 import { previewLoop } from '../cli/lib/preview.js';
 import { writeJson } from '../cli/lib/files.js';
-import { pathsAt, tempDir } from './helpers.js';
+import { pathsAt, tempDir, trustLinks } from './helpers.js';
 
 const MiB = 1024 * 1024;
 const out = join('/tmp', 'dist', 'harbour');
 const file = (name, mib) => ({ path: join(out, name), size: mib * MiB });
+
+test('export reads the manifest from the selected build folder', async () => {
+  const other = tempDir('other-build');
+  writeJson(join(other, 'world.json'), {});
+  const paths = pathsAt(tempDir('export-manifest'));
+  mkdirSync(paths.build);
+  symlinkSync(join(other, 'world.json'), join(paths.build, 'world.json'));
+  await assert.rejects(exportWorld({ paths, out: tempDir('site') }), /outside/);
+  // build/ kept on another disk is read as usual.
+  const moved = pathsAt(tempDir('export-moved'));
+  symlinkSync(other, moved.build, 'dir');
+  await assert.rejects(exportWorld({ paths: moved, out: tempDir('site') }), /"build" in .* is a link to .*, outside the world/);
+  trustLinks(moved.dir);
+  await assert.rejects(exportWorld({ paths: moved, out: tempDir('site') }), /not valid: format/);
+});
 
 test('export names every file a free host would refuse: Cloudflare Pages over 25 MiB, GitHub Pages over 100 MB', () => {
   assert.deepEqual(hostWarnings([file('index.html', 0.01), file('films/a.mp4', 25)], out), [], 'exactly 25 MiB is fine everywhere');

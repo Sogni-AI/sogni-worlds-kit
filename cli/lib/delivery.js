@@ -18,7 +18,7 @@ import { open } from 'node:fs/promises';
 import { basename, dirname, extname, join, relative, resolve, sep } from 'node:path';
 import sharp from 'sharp';
 import { FFMPEG, FFPROBE, ffmpeg, probe, run } from './media.js';
-import { resolveContainedFile } from './paths.js';
+import { resolveContainedFile, worldFile } from './paths.js';
 import { mediaEntries, isRemote } from './worldjson.js';
 
 export const CRF = 23;
@@ -104,8 +104,8 @@ export async function encodeFilm(master, out, { width, height, fps = 24 }) {
   const frames = info.frames;
   if (!frames) throw new Error(`${master}: no video frames`);
   const scale = width === info.width && height === info.height ? [] : [`scale=${width}:${height}:flags=lanczos`];
-  const temp = join(dirname(out), `.encode-${basename(out, '.mp4')}`);
-  const padded = `${temp}.padded.mp4`, picture = `${temp}.picture.mp4`;
+  const temp = part => worldFile({ dir: dirname(out) }, `.encode-${basename(out, '.mp4')}.${part}.mp4`);
+  const padded = temp('padded'), picture = temp('picture');
   try {
     await ffmpeg(['-i', master, '-map', '0:v:0', '-vf', [...scale, `tpad=stop_mode=clone:stop_duration=${TAIL_SECONDS}`].join(','),
       '-force_key_frames', `expr:eq(n,${frames - 1})`, ...videoArgs({ width, height, fps }), '-forced-idr', '1', '-fps_mode', 'passthrough', '-an', padded]);

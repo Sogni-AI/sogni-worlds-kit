@@ -3,7 +3,7 @@
 // accurate at this than the writer), SAM 3 traces it, and the writer looks at
 // the traced overlay and says whether it is the right thing, all of it.
 import { existsSync } from 'node:fs';
-import { join } from 'node:path';
+import { worldPath } from '../lib/paths.js';
 import { imagePart, MODELS } from '../lib/llm.js';
 import { readJson } from '../lib/files.js';
 
@@ -76,8 +76,8 @@ export async function checkOutline(llm, { previewPath, target, coverage }) {
 
 /** What the last select of an object produced. */
 export function selectionResult(paths, key) {
-  const file = join(paths.selections, `${key}.json`);
+  const file = worldPath(paths, paths.selections, `${key}.json`);
   if (!existsSync(file)) return null;
   const json = readJson(file);
-  return { ...json, previewPath: json.preview ? join(paths.selections, json.preview) : null };
+  return { ...json, previewPath: json.preview ? worldPath(paths, paths.selections, json.preview) : null };
 }

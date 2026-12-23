@@ -1,11 +1,10 @@
 // reveals: paint the close look each examined object's film lands on.
 import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
 import sharp from 'sharp';
 import { parse } from '../index.js';
 import { log } from '../lib/log.js';
 import { readPlan, writePlan } from '../lib/plan.js';
-import { resolveWorldId, shown, filmId, worldFile } from '../lib/paths.js';
+import { resolveWorldId, shown, filmId, worldFile, worldPath } from '../lib/paths.js';
 import { readJson, writeJson, sha256 } from '../lib/files.js';
 import { connect } from '../lib/sogni.js';
 import { edit, editModel, PAINT_SIZES } from '../lib/paint.js';
@@ -60,7 +59,7 @@ export async function run(argv) {
     const reveal = !object.goes ? object.reveal : null;
     if (!reveal?.paint || (only && !only.has(key))) continue;
     // Painted already (picked, or candidates waiting to be picked): paint again only when asked.
-    if (!values.force && (reveal.still || existsSync(join(paths.reveals, 'candidates', `${key}.json`)))) continue;
+    if (!values.force && (reveal.still || existsSync(worldPath(paths, paths.reveals, 'candidates', `${key}.json`)))) continue;
     todo.push({ place, object, key, reveal });
   }
   if (only) for (const key of only) if (!todo.some(t => t.key === key)) log.warn(`${key}: no reveal with \`paint\`, or it is painted already (pick a candidate, or --force paints new ones)`);
@@ -68,7 +67,7 @@ export async function run(argv) {
 
   const canvas = canvasOf(plan);
   const [width, height] = PAINT_SIZES[`${canvas.width}x${canvas.height}`] ?? [canvas.width, canvas.height];
-  const dir = join(paths.reveals, 'candidates');
+  const dir = worldPath(paths, paths.reveals, 'candidates');
   mkdirSync(dir, { recursive: true });
   // Painting again keeps the earlier candidates, moved aside, so nothing looked at is lost.
   const stamp = new Date().toISOString().replace(/[:.]/g, '-');
@@ -76,8 +75,8 @@ export async function run(argv) {
     const mine = new RegExp(`^${key.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(-\\d+\\.png|\\.json|\\.zoom\\.png)$`);
     const earlier = readdirSync(dir).filter(name => mine.test(name));
     if (!earlier.length) continue;
-    mkdirSync(join(dir, 'earlier', stamp), { recursive: true });
-    for (const name of earlier) renameSync(join(dir, name), join(dir, 'earlier', stamp, name));
+    mkdirSync(worldPath(paths, dir, 'earlier', stamp), { recursive: true });
+    for (const name of earlier) renameSync(worldPath(paths, dir, name), worldPath(paths, dir, 'earlier', stamp, name));
   }
   const session = await connect({ worldDir: paths.dir, appId: `sogni-worlds-reveals-${id}` });
   const failed = [];
@@ -89,19 +88,19 @@ export async function run(argv) {
         const frame = await closeFrame({ paths, key, object, stillPath, zoom: reveal.zoom });
         // The zoomed crop is the context: the edit keeps its room and changes only what paint says.
         const zoomed = await sharp(stillPath).extract(frame.crop).resize(width, height, { fit: 'fill', kernel: 'lanczos3' }).png().toBuffer();
-        writeFileSync(join(dir, `${key}.zoom.png`), zoomed);
+        writeFileSync(worldPath(paths, dir, `${key}.zoom.png`), zoomed);
         const prompt = closeLookPrompt(reveal.paint);
         const model = editModel(plan, { people: reveal.people === true });
         log.step(`${key}: ${frame.zoom}× on the object, ${model} · ${String(reveal.paint).slice(0, 80)}${String(reveal.paint).length > 80 ? '…' : ''}`);
         const { images, modelId, projectId } = await edit(session, { model, prompt, context: [zoomed], width, height, count, contentFilter: !contentFilterOff(plan) });
         const files = [], kept = [];
         for (const [index, bytes] of images.entries()) {
-          const file = join(dir, `${key}-${index + 1}.png`);
+          const file = worldPath(paths, dir, `${key}-${index + 1}.png`);
           writeFileSync(file, bytes);
           files.push(file);
           kept.push(await roomKept(zoomed, bytes, frame.object));
         }
-        writeJson(join(dir, `${key}.json`), { key, modelId, projectId, prompt, width, height, ...frame, roomKept: kept, sha256: images.map(sha256), paintedAt: new Date().toISOString() });
+        writeJson(worldPath(paths, dir, `${key}.json`), { key, modelId, projectId, prompt, width, height, ...frame, roomKept: kept, sha256: images.map(sha256), paintedAt: new Date().toISOString() });
         log.ok(`${key}: ${files.map((file, i) => `${shown(file)} (room kept ${kept[i]})`).join(', ')}`);
         if (kept.some(k => k < ROOM_KEPT)) log.warn(`${key}: a candidate under ${ROOM_KEPT} changed the room around the object (furniture added, moved or gone); the film into it would morph it`);
       } catch (error) {
@@ -121,16 +120,16 @@ export async function run(argv) {
 async function pickCandidate({ id, doc, plan, paths, key, n }) {
   const found = plan.places.flatMap((place, pi) => (place.objects ?? []).map((object, oi) => ({ place, object, pi, oi }))).find(({ place, object }) => filmId(place.id, object.id) === key);
   if (!found?.object.reveal) throw new Error(`"${key}" is not an object with a reveal`);
-  const source = join(paths.reveals, 'candidates', `${key}-${n}.png`);
-  if (!Number.isInteger(n) || !existsSync(source)) throw new Error(`No candidate ${Number.isNaN(n) ? '' : n} for ${key}: name one of the files in ${shown(join(paths.reveals, 'candidates'))}/, e.g. --pick ${key} 1`);
+  const source = worldPath(paths, paths.reveals, 'candidates', `${key}-${n}.png`);
+  if (!Number.isInteger(n) || !existsSync(source)) throw new Error(`No candidate ${Number.isNaN(n) ? '' : n} for ${key}: name one of the files in ${shown(worldPath(paths, paths.reveals, 'candidates'))}/, e.g. --pick ${key} 1`);
   const canvas = canvasOf(plan);
   const relative = `reveals/${key}.jpg`;
-  const target = join(paths.dir, relative);
+  const target = worldFile(paths, relative);
   const before = existsSync(target) ? sha256(readFileSync(target)) : null;
   mkdirSync(paths.reveals, { recursive: true });
   await sharp(source).resize(canvas.width, canvas.height, { fit: 'cover' }).jpeg({ quality: 95, chromaSubsampling: '4:4:4' }).toFile(target);
   const after = sha256(readFileSync(target));
-  writeJson(join(paths.reveals, `${key}.json`), { key, candidate: n, source: shown(source), sha256: after, pickedAt: new Date().toISOString() });
+  writeJson(worldPath(paths, paths.reveals, `${key}.json`), { key, candidate: n, source: shown(source), sha256: after, pickedAt: new Date().toISOString() });
   doc.setIn(['places', found.pi, 'objects', found.oi, 'reveal', 'still'], relative);
   if (before && before !== after) {
     // A new picture: its old description is wrong, and every take rendered to or from the old one no longer counts.
@@ -163,7 +162,7 @@ export const closeLookPrompt = paint => [
 export async function closeFrame({ paths, key, object, stillPath, zoom }) {
   const { width: W, height: H } = await sharp(stillPath).metadata();
   const aspect = W / H;
-  const mask = join(paths.selections, `${key}.png`);
+  const mask = worldPath(paths, paths.selections, `${key}.png`);
   const point = object.select?.positive?.[0] ?? object.at ?? [0.5, 0.5];
   const box = (existsSync(mask) ? await maskBox(mask, W, H) : null)
     ?? { x: point[0] * W - W * 0.05, y: point[1] * H - H * 0.05, width: W * 0.1, height: H * 0.1 };

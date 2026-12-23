@@ -1,6 +1,11 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { existsSync, mkdirSync, symlinkSync, writeFileSync } from 'node:fs';
+import { join, sep } from 'node:path';
 import { ending } from '../cli/lib/audio.js';
+import { ffmpeg } from '../cli/lib/media.js';
+import { ANCHOR_SCRIPT, anchorFiles, anchorScript, designedAnchor, makeAnchor, narratePlace, voiceRequest } from '../cli/commands/narrate.js';
+import { pathsAt, tempDir } from './helpers.js';
 
 const RATE = 24000;
 /** A 220 Hz tone whose level (dBFS) follows `levels`, one value per 10 ms step. */
@@ -54,9 +59,6 @@ test('a place whose lines change voice is a conversation: one run per speaker, j
 });
 
 test('a designed voice is designed on its own sample; a voice without one keeps the passage it was designed on', async () => {
-  const { mkdirSync, writeFileSync } = await import('node:fs');
-  const { ANCHOR_SCRIPT, anchorFiles, anchorScript, designedAnchor, voiceRequest } = await import('../cli/commands/narrate.js');
-  const { tempDir, pathsAt } = await import('./helpers.js');
   const paths = pathsAt(tempDir('anchor'));
   mkdirSync(paths.voices, { recursive: true });
   const design = 'A man in his sixties, low and hoarse, close to the microphone.';
@@ -76,6 +78,75 @@ test('a designed voice is designed on its own sample; a voice without one keeps 
   writeFileSync(files.json, JSON.stringify({ design, script: sample }));
   assert.equal(designedAnchor(paths, 'keeper', { design, sample }).transcript, sample);
   assert.equal(voiceRequest({ voices: { keeper: { design, sample } } }, paths, place).request.referenceText, sample, 'every line is cloned from the in-character recording');
+});
+
+test('a designed voice keeps the name it has in the plan', { skip: sep === '\\' && 'Windows has no such names' }, async () => {
+  const paths = pathsAt(tempDir('voice-name'));
+  const voice = { design: 'A calm woman.' };
+  const session = { username: 'you', billing: { mode: 'tokens', tokenType: 'spark' }, client: { projects: { create: async () => { throw new Error('stop here'); } } } };
+  for (const name of ['Anna: old', 'sea\\side']) {
+    await assert.rejects(makeAnchor({ session, paths, name, voice, language: 'auto' }), /stop here/);
+    assert.ok(existsSync(join(paths.voices, `${name}.designed.receipt.json`)));
+    const files = anchorFiles(paths, name);
+    writeFileSync(files.wav, 'wav');
+    writeFileSync(files.json, JSON.stringify({ design: voice.design, script: ANCHOR_SCRIPT }));
+    assert.equal(designedAnchor(paths, name, voice).file, join(paths.voices, `${name}.designed.wav`));
+  }
+  assert.throws(() => anchorFiles(paths, '../../guide'), /outside worlds\/test\//);
+});
+
+test('solo, conversation and quote use recordings from this world', async () => {
+  const paths = pathsAt(tempDir('voice-folder'));
+  const other = tempDir('voice-source');
+  mkdirSync(paths.voices);
+  const voice = { design: 'A quiet voice.' };
+  const meta = JSON.stringify({ design: voice.design, script: anchorScript(voice) });
+  const plan = { voices: { guide: voice, second: { studio: 'serena' } } };
+  const place = { id: 'road', narration: { voice: 'guide', lines: ['This way.'] } };
+  const files = anchorFiles(paths, 'guide');
+  writeFileSync(files.json, meta);
+  writeFileSync(join(other, 'guide.wav'), 'sample');
+  symlinkSync(join(other, 'guide.wav'), files.wav);
+  assert.throws(() => voiceRequest(plan, paths, place, { quote: true }), /outside/);
+  const dir = join(paths.audio, 'narration');
+  await assert.rejects(narratePlace({ paths, plan, place, dir }), /outside/);
+  place.narration.lines.push({ voice: 'second', text: 'Here?' });
+  await assert.rejects(narratePlace({ paths, plan, place, dir }), /outside/);
+
+  // A recording may sit anywhere in the world's folder.
+  const recordings = join(paths.dir, 'recordings');
+  mkdirSync(recordings);
+  await ffmpeg(['-f', 'lavfi', '-i', 'sine=f=440', '-t', '1', join(recordings, 'me.wav')]);
+  symlinkSync(join(recordings, 'me.wav'), join(paths.voices, 'alias.wav'));
+  const clone = { clone: 'recordings/me.wav', transcript: 'This way.' };
+  plan.voices.alternate = clone;
+  place.narration.voice = 'alternate';
+  for (const file of ['recordings/me.wav', 'voices/alias.wav']) {
+    clone.clone = file;
+    assert.equal(voiceRequest(plan, paths, place).mode, 'clone');
+  }
+  clone.clone = 'voices/guide.designed.wav';
+  assert.throws(() => voiceRequest(plan, paths, place), /outside/);
+});
+
+test('one voice needs a 3 to 30 second recording; a conversation takes any length of sound', async () => {
+  const paths = pathsAt(tempDir('voice-length'));
+  const dir = join(paths.audio, 'narration');
+  mkdirSync(paths.voices, { recursive: true });
+  const file = join(paths.voices, 'me.wav');
+  await ffmpeg(['-f', 'lavfi', '-i', 'sine=f=440', '-t', '1', file]);
+  const plan = { voices: { me: { clone: 'voices/me.wav', transcript: 'Yes.' }, second: { studio: 'serena' } } };
+  const place = { id: 'road', narration: { voice: 'me', lines: ['This way.'] } };
+  const sent = [];
+  const session = { username: 'you', billing: { mode: 'tokens', tokenType: 'spark' }, client: { projects: { create: async request => { sent.push(request); throw new Error('stop here'); } } } };
+  await assert.rejects(narratePlace({ session, paths, plan, place, dir }), /cloning takes/);
+  assert.equal(sent.length, 0);
+  place.narration.lines.push({ voice: 'second', text: 'Here?' });
+  await assert.rejects(narratePlace({ session, paths, plan, place, dir }), /stop here/);
+  assert.ok(sent[0].referenceAudio.length > 0);
+  writeFileSync(file, 'notes, not sound');
+  await assert.rejects(narratePlace({ session, paths, plan, place: { ...place, id: 'gate' }, dir }));
+  assert.equal(sent.length, 1);
 });
 
 test('speechEstimate uses client.projects.estimateAudioCost with billable characters, fast network, and billingMode', async () => {

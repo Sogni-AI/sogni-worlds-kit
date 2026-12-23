@@ -14,7 +14,7 @@ import { CANVASES, isValidFrames, ON_ONE_STILL, PROMPT_LIMIT, VALID_FRAMES, writ
 import { filmPrompt, FILM_MODELS, HAPPYWAN_FRAMES, isHappywan, isHappywanFrames, isHappywanUncensored, isPartnerFilm, isSeedance, isSeedanceFrames, SEEDANCE_FRAMES, shapeFor } from './seedance.js';
 import { pushInIssues } from './pushin.js';
 import { filmsOf, matureWorld, placeById } from './plan.js';
-import { isInsideWorld } from './paths.js';
+import { isInsideWorld, leadsOut } from './paths.js';
 import { correlation, layoutOf, SAME_VIEW } from './screen.js';
 import { detailsIssues } from './worldjson.js';
 
@@ -306,7 +306,7 @@ export function lintPlan(plan, paths, { checkFiles = true } = {}) {
   const contained = (where, label, relative) => {
     if (relative === undefined || relative === null || relative === '') return true;
     if (isInsideWorld(paths.dir, relative)) return true;
-    add('error', where, `${label} "${relative}" is outside the world's folder: use a path inside it, such as stills/harbour.jpg`);
+    add('error', where, leadsOut(paths, relative) ?? `${label} "${relative}" is outside the world's folder: use a path inside it, such as stills/harbour.jpg`);
     return false;
   };
 

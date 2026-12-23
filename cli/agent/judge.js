@@ -3,8 +3,8 @@
 // approves one. A rejected film gets a rewritten direction that removes the
 // cause, never just another seed.
 import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
-import { join, resolve } from 'node:path';
-import { ROOT } from '../lib/paths.js';
+import { worldFile } from '../lib/paths.js';
+import { takeImage } from '../lib/takes.js';
 import { LOOP_FRAMES, ON_ONE_STILL, writtenCamera } from '../lib/h3.js';
 import { HAPPYWAN_FRAMES, isHappywan, isPartnerFilm, isSeedance, SEEDANCE_FRAMES } from '../lib/seedance.js';
 import sharp from 'sharp';
@@ -46,7 +46,7 @@ const JUDGE_SCHEMA = {
  */
 async function takeFrames(take, cacheDir) {
   const total = take.screen?.probe?.frames ?? take.journal.frames;
-  const strips = (take.screen?.changes ?? []).map(path => resolve(ROOT, path)).filter(existsSync).slice(0, 2);
+  const strips = (take.screen?.changes ?? []).map(path => takeImage(take, path)).filter(path => path && existsSync(path)).slice(0, 2);
   const flagged = (take.screen?.flags ?? []).filter(f => Number.isInteger(f.frame)).map(f => f.frame);
   // The opening at fixed times (whether the clicked thing leads shows in the first seconds), then the rest spread out.
   const early = [12, 36].map(f => Math.min(total - 1, f));
@@ -60,7 +60,7 @@ async function takeFrames(take, cacheDir) {
     parts.push({ type: 'text', text: 'Sixteen consecutive frames where the picture changes fastest or the screen flagged something, left to right, top to bottom (each is labelled with its time):' }, await imagePart(strip));
   }
   for (const frame of wanted) {
-    const path = join(cacheDir, `${take.film}-t${take.take}-f${frame}.jpg`);
+    const path = worldFile({ dir: cacheDir }, `${take.film}-t${take.take}-f${frame}.jpg`);
     writeFileSync(path, await sharp(await frameImage(take.files.video, frame)).resize(1024, 1024, { fit: 'inside' }).jpeg({ quality: 85 }).toBuffer());
     parts.push({ type: 'text', text: `Frame ${frame} of ${total} (${(frame / 24).toFixed(1)} s):` }, await imagePart(path));
   }

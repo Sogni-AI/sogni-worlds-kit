@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { existsSync, mkdirSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import sharp from 'sharp';
 import { buildWorld } from '../cli/commands/build.js';
@@ -11,10 +11,74 @@ import { ffmpeg, probe } from '../cli/lib/media.js';
 import { greyFrames, correlation } from '../cli/lib/screen.js';
 import { validateWorld, mediaEntries } from '../cli/lib/worldjson.js';
 import { measureFilm, fastStart } from '../cli/lib/delivery.js';
-import { tempDir, pathsAt, syntheticVideo } from './helpers.js';
+import { tempDir, pathsAt, syntheticVideo, trustLinks } from './helpers.js';
 import { videoSelectionHash, videoSelectionPrompt } from '../cli/lib/video-selection.js';
 
 const quiet = { step() {}, ok() {}, warn() {}, info() {}, fail() {}, title() {}, next() {}, dim() {} };
+
+test('build checks the whole output tree before preparing any files', async () => {
+  for (const entry of ['films', 'audio/earlier/track.mp3']) {
+    const paths = pathsAt(tempDir('build-folders'));
+    const target = join(paths.build, entry);
+    const other = tempDir('build-neighbour');
+    const file = join(other, 'track.mp3');
+    writeFileSync(file, 'unchanged');
+    mkdirSync(join(target, '..'), { recursive: true });
+    symlinkSync(entry.endsWith('.mp3') ? file : other, target, entry.endsWith('.mp3') ? 'file' : 'dir');
+    const plan = { places: [{ id: 'a', objects: [] }] };
+    await assert.rejects(buildWorld({ paths, plan, say: quiet }), /link.*build|build.*link|outside worlds/i);
+    assert.equal(existsSync(join(paths.build, 'stills')), false);
+    assert.equal(readFileSync(file, 'utf8'), 'unchanged');
+  }
+});
+
+test('build and export work with build/, renders/ and photos/ kept on another disk', async () => {
+  const paths = pathsAt(tempDir('build-disk'), 'disk');
+  const disk = tempDir('other-disk');
+  for (const name of ['build', 'renders', 'photos']) {
+    mkdirSync(join(disk, name));
+    symlinkSync(join(disk, name), paths[name], 'dir');
+  }
+  mkdirSync(paths.stills);
+  await sharp({ create: { width: 192, height: 128, channels: 3, background: '#335577' } }).jpeg().toFile(join(paths.stills, 'a.jpg'));
+  await take(paths, 'a-loop', 1, { kind: 'loop', seconds: 1, source: 'testsrc2=size=SIZE:rate=24', verdict: 'approved' });
+  const plan = { id: 'disk', title: 'Disk', places: [{ id: 'a', title: 'A', still: 'stills/a.jpg', loop: { frames: 124, action: 'x', sound: 'y' }, objects: [] }] };
+  await assert.rejects(buildWorld({ paths, plan, say: quiet }), /"build" in .* is a link to .*build, outside the world/);
+  assert.deepEqual(readdirSync(join(disk, 'build')), []);
+  trustLinks(paths.dir);
+  const result = await buildWorld({ paths, plan, say: quiet });
+  assert.deepEqual([...result.issues, ...result.delivery], []);
+  assert.ok(existsSync(join(disk, 'build', 'films', 'a-loop.mp4')));
+});
+
+test('build takes figures and recorded music from this world', async () => {
+  const paths = pathsAt(tempDir('build-assets'));
+  const other = tempDir('other-assets');
+  mkdirSync(paths.stills);
+  await sharp({ create: { width: 192, height: 128, channels: 3, background: '#335577' } }).jpeg().toFile(join(paths.stills, 'a.jpg'));
+  const place = { id: 'a', title: 'A', still: 'stills/a.jpg', objects: [{ id: 'bud', collect: true }] };
+  const plan = { id: 'mini', title: 'Mini', places: [place] };
+  const figures = join(paths.dir, 'figures');
+  writeJson(join(figures, 'a-bud.json'), { status: 'completed' });
+  writeFileSync(join(other, 'bud.glb'), 'sample');
+  symlinkSync(join(other, 'bud.glb'), join(figures, 'a-bud.glb'));
+  await assert.rejects(buildWorld({ paths, plan, say: quiet }), /outside/);
+  assert.equal(existsSync(join(paths.build, 'figures', 'a-bud.glb')), false);
+
+  place.objects = [];
+  plan.music = {};
+  const music = join(paths.audio, 'music');
+  for (const mp3 of ['../song.mp3', '..\\song.mp3', 'D:\\song.mp3']) {
+    writeJson(join(music, 'music.json'), { status: 'completed', mp3 });
+    await assert.rejects(buildWorld({ paths, plan, say: quiet }), /file name/);
+  }
+  writeJson(join(music, 'music.json'), { status: 'completed', mp3: 'song.mp3' });
+  const song = join(paths.dir, 'song.mp3');
+  await ffmpeg(['-f', 'lavfi', '-i', 'sine=f=440', '-t', '1', song]);
+  symlinkSync(song, join(music, 'song.mp3'));
+  await buildWorld({ paths, plan, say: quiet });
+  assert.equal(sha256File(join(paths.build, 'audio', 'music.mp3')), sha256File(song));
+});
 
 async function take(paths, film, number, { kind, seconds, source, verdict, tone }) {
   const video = join(paths.renders, film, `take-${number}.mp4`);
@@ -274,5 +338,5 @@ test('build resolves multi-speaker unrecorded narration lines and rejects escapi
   writeFileSync(secret, 'not-in-world');
   symlinkSync(secret, join(paths.music, 'escaped.mp3'));
   const badPlan = { ...plan, places: [{ ...plan.places[0], music: { file: 'music/escaped.mp3' } }] };
-  await assert.rejects(buildWorld({ paths, plan: badPlan, say: quiet }), /outside worlds\/multi\//);
+  await assert.rejects(buildWorld({ paths, plan: badPlan, say: quiet }), /"music\/escaped\.mp3" in .* is a link to .*secret\.mp3, outside the world/);
 });

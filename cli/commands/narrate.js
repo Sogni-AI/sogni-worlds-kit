@@ -5,7 +5,7 @@ import { parse } from '../index.js';
 import { log } from '../lib/log.js';
 import { nextStep } from './status.js';
 import { readPlan, revealSpeech } from '../lib/plan.js';
-import { resolveWorldId, shown, worldFile } from '../lib/paths.js';
+import { resolveWorldId, shown, worldFile, worldPath } from '../lib/paths.js';
 import { readJson, writeJson, sha256, sha256File } from '../lib/files.js';
 import { ffmpeg, probe } from '../lib/media.js';
 import { connect, describeBilling } from '../lib/sogni.js';
@@ -56,8 +56,9 @@ export const ANCHOR_SCRIPT = 'Hello, and welcome. I will be your guide today. We
 /** What a designed voice speaks once: its own `sample`, in character, or the fixed passage. */
 export const anchorScript = voice => (typeof voice?.sample === 'string' && voice.sample.trim() ? voice.sample.replace(/\s+/g, ' ').trim() : ANCHOR_SCRIPT);
 
-/** voices/<name>.designed.{wav,json}: the one sample a designed voice is cloned from. */
-export const anchorFiles = (paths, name) => ({ wav: join(paths.voices, `${name}.designed.wav`), json: join(paths.voices, `${name}.designed.json`) });
+/** voices/<name>.designed.{wav,json}: the one sample a designed voice is cloned from. The name is the one in the plan. */
+const anchorFile = (paths, name, type) => worldFile(paths, join('voices', `${name}.designed.${type}`), `voices.${name}`);
+export const anchorFiles = (paths, name) => ({ wav: anchorFile(paths, name, 'wav'), json: anchorFile(paths, name, 'json') });
 
 /** The anchor sample for a designed voice, if it exists and matches the description. */
 export function designedAnchor(paths, name, voice) {
@@ -72,7 +73,7 @@ export function designedAnchor(paths, name, voice) {
 export async function makeAnchor({ session, paths, name, voice, language }) {
   const files = anchorFiles(paths, name);
   mkdirSync(paths.voices, { recursive: true });
-  const journalPath = join(paths.voices, `${name}.designed.receipt.json`);
+  const journalPath = anchorFile(paths, name, 'receipt.json');
   const script = anchorScript(voice);
   // A receipt for another description or another sample is kept aside; receipts from before samples spoke the fixed passage.
   const receipt = existsSync(journalPath) ? readJson(journalPath) : null;
@@ -92,7 +93,7 @@ export async function run(argv) {
   const { values, world } = parse(argv, { only: { type: 'string', multiple: true }, retake: { type: 'string', multiple: true } });
   const id = resolveWorldId(world);
   const { plan, paths } = readPlan(id);
-  const base = join(paths.audio, 'narration');
+  const base = worldPath(paths, paths.audio, 'narration');
   mkdirSync(base, { recursive: true });
   const wanted = new Set([...(values.only ?? []), ...(values.retake ?? [])]);
   const spoken = [...plan.places.filter(p => (p.narration?.lines ?? []).length), ...revealSpeech(plan)];
@@ -101,15 +102,15 @@ export async function run(argv) {
 
   const todo = [];
   for (const place of places) {
-    const dir = place.reveal ? join(base, 'reveals') : base;
-    const journalPath = join(dir, `${place.id}.json`);
+    const dir = place.reveal ? worldPath(paths, base, 'reveals') : base;
+    const journalPath = worldPath(paths, dir, `${place.id}.json`);
     if (values.retake?.includes(place.id) && existsSync(journalPath)) {
       const stamp = new Date().toISOString().replace(/[:.]/g, '-');
       // A conversation's parts (one take per speaker) are taken again with it.
       const parts = readdirSync(dir).map(name => /^(.+\.part-\d+)\.json$/.exec(name)?.[1]).filter(stem => stem?.startsWith(`${place.id}.part-`));
       for (const stem of [place.id, ...parts]) for (const ext of ['json', 'raw.wav', 'mp3']) {
-        const file = join(dir, `${stem}.${ext}`);
-        if (existsSync(file)) renameSync(file, join(dir, `${stem}.${stamp}.${ext === 'json' ? 'json.old' : ext}`));
+        const file = worldPath(paths, dir, `${stem}.${ext}`);
+        if (existsSync(file)) renameSync(file, worldPath(paths, dir, `${stem}.${stamp}.${ext === 'json' ? 'json.old' : ext}`));
       }
     }
     const journal = existsSync(journalPath) ? readJson(journalPath) : null;
@@ -121,6 +122,8 @@ export async function run(argv) {
     log.next(nextStep(id));
     return 0;
   }
+  // Check every existing recording before making any new samples.
+  for (const place of todo) for (const run of voiceRuns(place)) voiceRequest(plan, paths, runPlace(place, run), { quote: true });
   const session = await connect({ worldDir: paths.dir });
   let failures = 0;
   try {
@@ -131,10 +134,9 @@ export async function run(argv) {
       const voice = plan.voices[name];
       if (!designedAnchor(paths, name, voice)) await makeAnchor({ session, paths, name, voice, language: voice.language ?? plan.language ?? 'auto' });
     }
-    for (const place of todo) for (const run of voiceRuns(place)) voiceRequest(plan, paths, runPlace(place, run)); // check every voice before paying for any
     for (const place of todo) {
       try {
-        const dir = place.reveal ? join(base, 'reveals') : base;
+        const dir = place.reveal ? worldPath(paths, base, 'reveals') : base;
         mkdirSync(dir, { recursive: true });
         await narratePlace({ session, plan, paths, place, dir });
       } catch (error) {
@@ -184,20 +186,23 @@ export function voiceRequest(plan, paths, place, { quote = false } = {}) {
   throw new Error(`${place.id}: voice "${name}" needs clone + transcript, design, or studio`);
 }
 
+/** The recording a voice is cloned from. A conversation takes any length: the speech model trims a long one itself. */
+async function attachRecording(request, reference, { anyLength = false } = {}) {
+  if (!reference) return null;
+  const { seconds, audioChannels } = await probe(reference);
+  if (!audioChannels) throw new Error(`${shown(reference)} is not a sound recording`);
+  const [min, max] = SPEECH_LIMITS.referenceSeconds;
+  if (!anyLength && !(seconds >= min && seconds <= max)) throw new Error(`the recording is ${seconds.toFixed(1)} s; cloning takes ${min}–${max} s of clean speech`);
+  request.referenceAudio = readFileSync(reference);
+  return sha256(request.referenceAudio);
+}
+
 export async function narratePlace({ session, plan, paths, place, dir }) {
   const runs = voiceRuns(place);
   if (runs.length > 1) return narrateConversation({ session, plan, paths, place, dir, runs });
-  const journalPath = join(dir, `${place.id}.json`);
+  const journalPath = worldPath(paths, dir, `${place.id}.json`);
   const { mode, lines, reference, request } = voiceRequest(plan, paths, place);
-  let referenceSha256 = null;
-  if (reference) {
-    const seconds = (await probe(reference)).seconds;
-    const [min, max] = SPEECH_LIMITS.referenceSeconds;
-    if (!(seconds >= min && seconds <= max)) throw new Error(`the recording is ${seconds.toFixed(1)} s; cloning takes ${min}–${max} s of clean speech`);
-    const bytes = readFileSync(reference);
-    request.referenceAudio = bytes;
-    referenceSha256 = sha256(bytes);
-  }
+  const referenceSha256 = await attachRecording(request, reference);
   const quote = await speechQuote(session, request).catch(() => null);
   log.step(`${place.id}: ${mode} voice, ${request.positivePrompt.length} characters${quote ? ` · about ${quote}` : ''}`);
   const record = { place: place.id, voice: place.narration.voice ?? null, mode, text: request.positivePrompt, lines,
@@ -205,14 +210,14 @@ export async function narratePlace({ session, plan, paths, place, dir }) {
     account: session.username };
   const { journal, bytes } = await renderAudio({ session, journalPath, request, record, contentType: 'audio/wav', say: text => log.dim(text) });
 
-  const raw = join(dir, `${place.id}.raw.wav`);
+  const raw = worldPath(paths, dir, `${place.id}.raw.wav`);
   writeBytes(raw, bytes);
   const pcm = await samples(raw);
   const seconds = pcm.length / 24000;
   const end = ending(pcm);
   const timing = lineTimes(lines, pauses(pcm), seconds);
   const speaker = place.narration.speaker ?? plan.voices?.[place.narration.voice]?.label;
-  const mp3 = join(dir, `${place.id}.mp3`);
+  const mp3 = worldPath(paths, dir, `${place.id}.mp3`);
   await levelAudio(raw, mp3, { lufs: NARRATION_LUFS, truePeak: -1.5, bitrate: '96k', mono: true, sampleRate: 24000 });
   const heard = await loudness(mp3);
   writeJson(journalPath, {
@@ -279,17 +284,12 @@ async function narrateConversation({ session, plan, paths, place, dir, runs }) {
   const parts = [];
   for (const [index, run] of runs.entries()) {
     const part = runPlace(place, run, index + 1);
-    const journalPath = join(dir, `${part.id}.json`);
-    const raw = join(dir, `${part.id}.raw.wav`);
+    const journalPath = worldPath(paths, dir, `${part.id}.json`);
+    const raw = worldPath(paths, dir, `${part.id}.raw.wav`);
     const done = existsSync(journalPath) ? readJson(journalPath) : null;
     if (!(done?.status === 'completed' && existsSync(raw) && sha256File(raw) === done.rawSha256)) {
       const { mode, lines, reference, request } = voiceRequest(plan, paths, part);
-      let referenceSha256 = null;
-      if (reference) {
-        const bytes = readFileSync(reference);
-        request.referenceAudio = bytes;
-        referenceSha256 = sha256(bytes);
-      }
+      const referenceSha256 = await attachRecording(request, reference, { anyLength: true });
       log.step(`${place.id}, part ${index + 1} of ${runs.length}: ${run.voice}, ${mode} voice, ${request.positivePrompt.length} characters`);
       const { bytes } = await renderAudio({ session, journalPath, request, contentType: 'audio/wav', say: text => log.dim(text),
         record: { place: place.id, part: index + 1, voice: run.voice, mode, text: request.positivePrompt, lines, language: request.language,
@@ -302,14 +302,14 @@ async function narrateConversation({ session, plan, paths, place, dir, runs }) {
     parts.push({ voice: run.voice, speaker, raw, seconds, end: ending(pcm), ...lineTimes(run.lines, pauses(pcm), seconds) });
   }
   // One take: the parts in order, a breath between speakers.
-  const joined = join(dir, `${place.id}.raw.wav`);
+  const joined = worldPath(paths, dir, `${place.id}.raw.wav`);
   const chain = parts.map((part, i) => `[${i}:a]aresample=24000,aformat=sample_fmts=s16:channel_layouts=mono${i < parts.length - 1 ? `,apad=pad_dur=${TURN_GAP}` : ''}[a${i}]`);
   await ffmpeg([...parts.flatMap(part => ['-i', part.raw]), '-filter_complex', `${chain.join(';')};${parts.map((_, i) => `[a${i}]`).join('')}concat=n=${parts.length}:v=0:a=1[out]`, '-map', '[out]', joined]);
   const timeline = joinParts(parts);
-  const mp3 = join(dir, `${place.id}.mp3`);
+  const mp3 = worldPath(paths, dir, `${place.id}.mp3`);
   await levelAudio(joined, mp3, { lufs: NARRATION_LUFS, truePeak: -1.5, bitrate: '96k', mono: true, sampleRate: 24000 });
   const heard = await loudness(mp3);
-  writeJson(join(dir, `${place.id}.json`), {
+  writeJson(worldPath(paths, dir, `${place.id}.json`), {
     place: place.id, mode: 'conversation', voices: runs.map(run => run.voice), status: 'completed', completedAt: new Date().toISOString(),
     parts: parts.map((part, i) => ({ voice: part.voice, journal: `${place.id}.part-${i + 1}.json`, seconds: +part.seconds.toFixed(3), split: part.split, ending: part.end })),
     mp3: `${place.id}.mp3`, sha256: sha256File(mp3), seconds: timeline.seconds,

@@ -180,6 +180,22 @@ test('plan paths must stay inside the world folder', () => {
   assert.deepEqual(outside.sort(), ['films.a-door.keyframes', 'music', 'places.a', 'voices.me'].sort());
 });
 
+test('a photo in photos/ may be a link to the original once that is agreed to; a photo path stays in the world', async () => {
+  const { mkdirSync, symlinkSync, writeFileSync } = await import('node:fs');
+  const { join } = await import('node:path');
+  const { tempDir, trustLinks } = await import('./helpers.js');
+  const dir = tempDir('lint-photo'), library = tempDir('lint-library');
+  mkdirSync(join(dir, 'photos'));
+  writeFileSync(join(library, 'beach.jpg'), 'photo');
+  symlinkSync(join(library, 'beach.jpg'), join(dir, 'photos', 'beach.jpg'));
+  const outside = photo => lintPlan({ id: 'trip', title: 'T', canvas: '1152x768', order: 'free', voices: {}, places: [{ id: 'a', photo, still: 'stills/a.jpg', title: 'A', seen: 'x', objects: [] }] }, { dir }, { checkFiles: false })
+    .filter(f => /outside the world/.test(f.message)).map(f => f.message);
+  assert.match(outside('photos/beach.jpg').join(), /^"photos\/beach\.jpg" in .* is a link to .*beach\.jpg, outside the world\. .*node world trust [^,]*$/);
+  trustLinks(dir);
+  assert.deepEqual(outside('photos/beach.jpg'), []);
+  assert.equal(outside('../beach.jpg').length, 1);
+});
+
 test('a crossing between two stills of one view is warned about; one between places is not', async () => {
   const { mkdirSync } = await import('node:fs');
   const { join } = await import('node:path');

@@ -1,9 +1,9 @@
 import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, writeFileSync } from 'node:fs';
 import { randomUUID } from 'node:crypto';
-import { basename, join } from 'node:path';
+import { basename } from 'node:path';
 import { parse } from '../index.js';
 import { readPlan, filmsOf } from '../lib/plan.js';
-import { filmId, loopId, resolveWorldId, shown } from '../lib/paths.js';
+import { filmId, loopId, resolveWorldId, shown, worldPath } from '../lib/paths.js';
 import { readJson, sha256, sha256File, writeJson } from '../lib/files.js';
 import { approvedTake, listTakes } from '../lib/takes.js';
 import { acquireRenderLock } from '../lib/renderlock.js';
@@ -24,7 +24,7 @@ export const usage = 'node world track [world] [--only <place>-<object> ...] [--
 
 const validKey = key => typeof key === 'string' && /^[a-z0-9_-]+$/.test(key);
 const attempts = (paths, key, inputsHash) => {
-  const dir = join(paths.selections, 'video');
+  const dir = worldPath(paths, paths.selections, 'video');
   if (!existsSync(dir)) return [];
   const prefix = key + '-' + inputsHash + '-';
   return readdirSync(dir).filter(name => name.startsWith(prefix) && name.endsWith('.attempt.json'))
@@ -34,15 +34,15 @@ const attempts = (paths, key, inputsHash) => {
 
 function latestAttempt(paths, key, inputsHash) {
   const rows = attempts(paths, key, inputsHash), latest = rows.at(-1);
-  return latest ? { file: join(paths.selections, 'video', latest.name), journal: readJson(join(paths.selections, 'video', latest.name)), number: latest.number } : null;
+  return latest ? { file: worldPath(paths, paths.selections, 'video', latest.name), journal: readJson(worldPath(paths, paths.selections, 'video', latest.name)), number: latest.number } : null;
 }
 
 /** Changing clicks cannot abandon an earlier paid or uncertain submission. */
 function unfinishedAttempt(paths, key) {
-  const dir = join(paths.selections, 'video');
+  const dir = worldPath(paths, paths.selections, 'video');
   if (!existsSync(dir)) return null;
   const names = readdirSync(dir).filter(name => new RegExp('^' + key + '-[a-f0-9]{64}-[0-9]+\\.attempt\\.json$').test(name));
-  const pending = names.map(name => ({ file: join(dir, name), journal: readJson(join(dir, name)) }))
+  const pending = names.map(name => ({ file: worldPath(paths, dir, name), journal: readJson(worldPath(paths, dir, name)) }))
     .filter(row => row.journal.key === key && ['submitting', 'submitted'].includes(row.journal.status));
   if (pending.length > 1) throw new Error(key + ': reconcile multiple unfinished tracking projects before making another request');
   return pending[0] ?? null;
@@ -85,14 +85,12 @@ export async function retraceFromMask(paths, key, previous, trace = maskVideoOut
   const done = previous.journal;
   // Receipt names reach the file system only after the same checks every other write uses.
   if (!artifactNamesValid(done)) throw new Error('Invalid tracking artifact names');
-  if (existsSync(paths.selections)) trackingSourceFile(paths, paths.selections);
-  const videoDir = join(paths.selections, 'video');
-  if (existsSync(videoDir)) trackingSourceFile(paths, videoDir);
+  const videoDir = worldPath(paths, paths.selections, 'video');
   if (!maskIntact(paths, done) || outlinesIntact(paths, done)) return null;
-  const outlineFile = join(videoDir, done.outlines);
-  writeJson(outlineFile, await trace(join(videoDir, done.mask), done.source, done.cleanup ?? {}, { version: done.traceVersion ?? 1, near: done.near ?? null }));
+  const outlineFile = worldPath(paths, videoDir, done.outlines);
+  writeJson(outlineFile, await trace(worldPath(paths, videoDir, done.mask), done.source, done.cleanup ?? {}, { version: done.traceVersion ?? 1, near: done.near ?? null }));
   const retraced = { ...done, outlinesSha256: sha256File(outlineFile), retracedAt: new Date().toISOString(), maskFetch: undefined };
-  writeJson(previous.file, retraced); writeJson(join(paths.selections, key + '.video.json'), retraced);
+  writeJson(previous.file, retraced); writeJson(worldPath(paths, paths.selections, key + '.video.json'), retraced);
   return retraced;
 }
 
@@ -100,13 +98,9 @@ export async function retraceFromMask(paths, key, previous, trace = maskVideoOut
 export async function trackObject(task, session, refusals, { redo = false, wait = waitForProject, download = downloadResult, trace = maskVideoOutlines } = {}) {
   const { paths, key, select, source, sourceSha256, prompt, inputsHash } = task;
   if (!validKey(key)) throw new Error('Use ordinary place and object ids for video tracking');
-  // The selection directory is generated inside the world, never through a
-  // symlink supplied by an imported world.
-  if (existsSync(paths.selections)) trackingSourceFile(paths, paths.selections);
-  const videoDir = join(paths.selections, 'video');
-  if (existsSync(videoDir)) trackingSourceFile(paths, videoDir);
+  const videoDir = worldPath(paths, paths.selections, 'video');
   mkdirSync(videoDir, { recursive: true });
-  const pointer = join(paths.selections, key + '.video.json');
+  const pointer = worldPath(paths, paths.selections, key + '.video.json');
   let previous = unfinishedAttempt(paths, key) ?? latestAttempt(paths, key, inputsHash);
   let action = videoSelectionAction(previous?.journal, inputsHash, { redo });
   if (action === 'unknown') throw new Error(key + ': the last submit has an unknown outcome. Reconcile that project before making another request');
@@ -131,7 +125,7 @@ export async function trackObject(task, session, refusals, { redo = false, wait 
     journal = { ...journal, status: 'submitted' };
   } else {
     const files = trackingAttempt(paths, key);
-    file = join(paths.selections, 'video', key + '-' + inputsHash + '-' + ((previous?.number ?? 0) + 1) + '.attempt.json');
+    file = worldPath(paths, paths.selections, 'video', key + '-' + inputsHash + '-' + ((previous?.number ?? 0) + 1) + '.attempt.json');
     journal = { key, model: SAM_VIDEO_MODEL, prompt, inputsHash, sourceSha256, source,
       sourceTake: task.sourceTake, cleanup: select.cleanup ?? null, traceVersion: TRACE_VERSION, near: task.near ?? null,
       status: 'submitting', startedAt: new Date().toISOString(),
@@ -149,7 +143,7 @@ export async function trackObject(task, session, refusals, { redo = false, wait 
   try {
     let project;
     if (journal.status !== 'submitted') {
-      const bytes = readFileSync(task.sourceFile);
+      const bytes = readFileSync(trackingSourceFile(paths, task.sourceFile));
       if (sha256(bytes) !== journal.sourceSha256) throw new Error('The loop changed before upload; no request was sent');
       submissionStarted = true;
       project = await refusals.creating(() => session.client.projects.create({
@@ -164,14 +158,14 @@ export async function trackObject(task, session, refusals, { redo = false, wait 
     const result = await wait(session.client, { project, projectId: journal.projectId, ownerPid: journal.pid }, { refusals, timeoutMs: 10 * 60_000 });
     const { bytes, job } = await download(session.client, result, { contentType: 'video/mp4' });
     const proof = validateTrackingReceipt(job, bytes, journal.sourceSha256, journal.source);
-    const maskFile = join(paths.selections, 'video', journal.mask);
-    mkdirSync(join(paths.selections, 'video'), { recursive: true });
+    const maskFile = worldPath(paths, paths.selections, 'video', journal.mask);
+    mkdirSync(worldPath(paths, paths.selections, 'video'), { recursive: true });
     // A retry can replace a failed transfer of this mask, never a different take.
     const tmp = maskFile + '.' + randomUUID() + '.next';
-    writeFileSync(tmp, bytes);
+    writeFileSync(tmp, bytes, { flag: 'wx' });
     renameSync(tmp, maskFile);
     const outlines = await trace(maskFile, journal.source, journal.cleanup ?? {}, { version: journal.traceVersion ?? 1, near: journal.near ?? null });
-    const outlineFile = join(paths.selections, 'video', journal.outlines);
+    const outlineFile = worldPath(paths, paths.selections, 'video', journal.outlines);
     writeJson(outlineFile, outlines);
     // The account that collects a project owns it (receipts from Kit 0.4.0 did not record one).
     save({ ...journal, status: 'completed', completedAt: new Date().toISOString(), maskSha256: sha256(bytes),
@@ -237,7 +231,7 @@ export async function run(argv) {
     if (!film) throw new Error(place.id + ': video tracking needs a place loop');
     const take = approvedTake(listTakes(paths, film.id, undefined, undefined, film));
     if (!take || take.journal.status !== 'completed') throw new Error(place.id + ': approve its completed loop before tracking');
-    const sourceFile = trackingSourceFile(paths, take.files.video), sourceSha256 = sha256File(sourceFile);
+    const sourceFile = take.files.video, sourceSha256 = sha256File(trackingSourceFile(paths, sourceFile));
     if (sourceSha256 !== take.sha) throw new Error(place.id + ': the loop changed after its approval');
     const source = trackingSource(await probeTrackingVideo(sourceFile));
     for (const object of selected) {
@@ -250,7 +244,7 @@ export async function run(argv) {
       // A missing, stale or unreadable still selection only means less cleanup, never a failed run.
       let near = null;
       try {
-        const still = existsSync(join(paths.selections, key + '.json')) ? readJson(join(paths.selections, key + '.json')) : null;
+        const still = existsSync(worldPath(paths, paths.selections, key + '.json')) ? readJson(worldPath(paths, paths.selections, key + '.json')) : null;
         if (still?.status === 'completed' && JSON.stringify(still.prompt) === JSON.stringify(samPrompt(object.select))) near = outlineBox(still.outline);
       } catch { near = null; }
       const previous = unfinishedAttempt(paths, key) ?? latestAttempt(paths, key, inputsHash);

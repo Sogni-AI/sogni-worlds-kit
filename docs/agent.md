@@ -91,6 +91,23 @@ approvals:                   # your standing answers, so it can go on without as
 node world agent my-trip --brief my-trip.yaml
 ```
 
+The agent keeps your answers in the world's `brief.yaml`, so you can run
+`node world agent my-trip` again without `--brief` and it goes on as before.
+A world can come from someone else, so the `approvals:` in that file, and pictures
+it names outside the world's folder, count only when they were given on this
+computer. Otherwise the agent asks you in the terminal; an unattended run stops
+and says why. To use the file as it is, also after you edited those parts by hand:
+
+```bash
+node world agent my-trip --brief worlds/my-trip/brief.yaml
+```
+
+A folder you keep elsewhere, such as `renders/` on another disk, needs your yes
+once: `node world trust my-trip`
+([how-it-works.md](how-it-works.md#folders-you-keep-elsewhere)). A coding agent
+asks you first, naming the link and where it leads, before it runs that with `--yes`
+or passes a saved brief on.
+
 `review: drafts` builds the world from the newest take of each film that nobody
 rejected, marked **Draft** in the player, so you can play it before you judge
 everything. Your verdicts still decide what ships: run `node world review`, then

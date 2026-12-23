@@ -1,10 +1,9 @@
 // play: open a world in the player on this computer.
 import { existsSync } from 'node:fs';
-import { join } from 'node:path';
 import { parse } from '../index.js';
 import { log } from '../lib/log.js';
 import { gather, nextStep } from './status.js';
-import { listWorlds, resolveWorldId, worldPaths, shown } from '../lib/paths.js';
+import { buildFile, listWorlds, resolveWorldId, worldPaths, shown } from '../lib/paths.js';
 import { runVite } from '../lib/player.js';
 
 export const summary = 'Play a world in your browser (no world, or "example": The Long White Cloud)';
@@ -21,7 +20,7 @@ export async function run(argv) {
   let label = 'The Long White Cloud (the bundled example)';
   if (world !== 'example' && (world || listWorlds().length)) {
     const id = resolveWorldId(world);
-    const built = join(worldPaths(id).build, 'world.json');
+    const built = buildFile(worldPaths(id), 'world.json');
     if (!existsSync(built)) {
       log.fail(`${shown(built)} does not exist yet.`);
       log.next(gather(id).byState.approved.length ? `node world build ${id}` : nextStep(id));

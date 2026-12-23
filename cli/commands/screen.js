@@ -5,7 +5,7 @@ import { parse } from '../index.js';
 import { log } from '../lib/log.js';
 import { nextStep } from './status.js';
 import { readPlan, filmsOf } from '../lib/plan.js';
-import { resolveWorldId, shown, worldFile } from '../lib/paths.js';
+import { resolveWorldId, shown, worldFile, worldPath } from '../lib/paths.js';
 import { writeJson, sha256File } from '../lib/files.js';
 import { listTakes } from '../lib/takes.js';
 import { contactSheet, screenTake } from '../lib/screen.js';
@@ -51,15 +51,15 @@ export async function run(argv) {
         journal: { ...take.journal, kind: take.journal.kind ?? film.kind },
         fromStill, toStill,
         sheetPath: take.files.sheet,
-        framesDir: join(paths.renders, film.id, `take-${take.take}.frames`),
+        framesDir: worldPath(paths, paths.renders, film.id, `take-${take.take}.frames`),
       });
       // A crossing or moment has to start with what was clicked: its first seconds, densely, for looking at that.
-      const opening = film.object ? join(paths.renders, film.id, `take-${take.take}.opening.jpg`) : null;
+      const opening = film.object ? worldPath(paths, paths.renders, film.id, `take-${take.take}.opening.jpg`) : null;
       if (opening) await contactSheet(take.files.video, opening, { frames: result.probe?.frames, at: OPENING_SECONDS.map(s => Math.round(s * (result.probe?.fps || 24))) });
       // Every frame of two stretches: a dissolve or a fade often lasts a quarter of a second, shorter than
       // the gap between two frames of the contact sheet. Where the screen flagged a blend, a cut or a break
       // first, then where the picture changes fastest; two centres closer than 16 frames are one stretch.
-      const dir = join(paths.renders, film.id);
+      const dir = worldPath(paths, paths.renders, film.id);
       for (const name of readdirSync(dir)) if (name.startsWith(`take-${take.take}.change-`)) rmSync(join(dir, name));
       const suspects = result.flags.filter(f => ['dissolve', 'hard-cut', 'structure-break'].includes(f.code) && Number.isInteger(f.frame)).map(f => f.frame);
       const centres = [];
@@ -68,7 +68,7 @@ export async function run(argv) {
       }
       const changes = [];
       for (const [index, centre] of centres.sort((a, b) => a - b).entries()) {
-        const strip = join(dir, `take-${take.take}.change-${index + 1}.jpg`);
+        const strip = worldPath(paths, dir, `take-${take.take}.change-${index + 1}.jpg`);
         await contactSheet(take.files.video, strip, { frames: result.probe?.frames, at: Array.from({ length: 16 }, (_, i) => centre - 8 + i) });
         changes.push(strip);
       }
@@ -92,7 +92,7 @@ export async function run(argv) {
         (errors.length ? log.fail : log.warn)(`${film.id} take ${take.take}: ${errors.length + warns.length} flag(s)`);
       }
       for (const flag of [...errors, ...warns, ...notes]) log.info(`${{ error: 'ERROR', warn: 'look ', note: 'check' }[flag.severity]} ${flag.message}`);
-      log.dim(`sheet ${shown(take.files.sheet)}${opening ? ` · opening ${shown(opening)}` : ''}${changes.length ? ` · fastest change ${changes.map(shown).join(', ')}` : ''}${result.flaggedFrames.length ? ` · frames ${shown(join(paths.renders, film.id, `take-${take.take}.frames`))}/` : ''}`);
+      log.dim(`sheet ${shown(take.files.sheet)}${opening ? ` · opening ${shown(opening)}` : ''}${changes.length ? ` · fastest change ${changes.map(shown).join(', ')}` : ''}${result.flaggedFrames.length ? ` · frames ${shown(worldPath(paths, paths.renders, film.id, `take-${take.take}.frames`))}/` : ''}`);
       toLook.push(`${film.id} ${take.take}`);
     }
   }
