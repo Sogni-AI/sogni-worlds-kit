@@ -14,8 +14,8 @@ import { filmState, listTakes, personsMarks, readNotes, readVerdicts, addNote, r
 import { connect, describeBilling } from '../lib/sogni.js';
 import { Llm, MODELS } from '../lib/llm.js';
 import { log, usd } from '../lib/log.js';
-import { answeredHere, confirm, interview, loadBriefFile, missingAnswers, placePhotos, readBrief, rememberAnswers, writeBrief } from '../agent/brief.js';
-import { writeBible, paintPlaces } from '../agent/concept.js';
+import { confirm, interview, keepGiven, loadBriefFile, missingAnswers, ownAnswers, placePhotos, readBrief, writeBrief } from '../agent/brief.js';
+import { referencePictures, writeBible, paintPlaces } from '../agent/concept.js';
 import { lookAt, revisePlace, writePlace, writeWorld } from '../agent/write.js';
 import { critiqueStory, storyWords } from '../agent/story.js';
 import { checkOutline, locate, selectionResult } from '../agent/point.js';
@@ -63,7 +63,8 @@ export async function run(argv) {
   const logFile = worldPath(paths, paths.dir, 'agent', 'llm.jsonl');
 
   // 1. The brief: the person's answers, asked once and kept.
-  let brief = { ...(readBrief(paths) ?? {}), ...supplied };
+  const saved = readBrief(paths) ?? {};
+  let brief = { ...saved, ...supplied };
   if (missingAnswers(brief).length) {
     if (!process.stdin.isTTY) throw new Error(`The brief is missing: ${missingAnswers(brief).map(([k]) => k).join(', ')}. Pass --brief <file> or run this in a terminal`);
     log.title('A few questions first (only you can answer these)');
@@ -74,7 +75,8 @@ export async function run(argv) {
     await create([id, '--title', brief.title ?? id.split('-').map(w => w[0].toUpperCase() + w.slice(1)).join(' ')]);
   }
   writeBrief(paths, brief);
-  if (supplied.approvals) rememberAnswers(paths, supplied.approvals);
+  keepGiven(paths, brief, saved);
+  const answers = ownAnswers(paths, brief);
   const state = readJson(stateFile, {});
   const save = () => writeJson(stateFile, state);
 
@@ -91,16 +93,13 @@ export async function run(argv) {
     if (brief.photos?.length) {
       placePhotos(paths, brief);
     } else if (brief.paint) {
-      const references = (brief.paint.references ?? []).map(ref => ({ ...ref, file: ref.file }));
       if (!state.bible) {
         log.step('Planning the world from your concept');
-        const { imagePart } = await import('../lib/llm.js');
-        const referenceParts = (await Promise.all(references.map(async (ref, i) => [{ type: 'text', text: `Reference ${i} (${ref.who}):` }, await imagePart(ref.file)]))).flat();
-        state.bible = await writeBible(llm, { brief, referenceParts });
+        state.bible = await writeBible(llm, { brief, referenceParts: await referencePictures(paths, brief) });
         save();
         log.ok(`"${state.bible.title}": ${state.bible.places.map(p => p.id + (p.ending.kind !== 'none' ? ` (${p.ending.kind})` : '')).join(' → ')}`);
       }
-      await paintPlaces(llm, session, { paths, brief, bible: state.bible, references, say: log });
+      await paintPlaces(llm, session, { paths, brief, bible: state.bible, say: log });
     } else {
       throw new Error('The brief has neither photos nor a concept to paint');
     }
@@ -246,7 +245,7 @@ export async function run(argv) {
     log.ok(`The plan is written: ${plan.places.length} places, ${filmsOf(plan).length} films. Lint is clean.`);
     const { run: showPlan } = await import('./plan.js');
     await showPlan([id]);
-    if (!await confirm(brief, 'plan', 'Is this the plan you want? Nothing has been spent yet.')) {
+    if (!await confirm(answers, 'plan', 'Is this the plan you want? Nothing has been spent yet.')) {
       log.next(`edit worlds/${id}/world.yaml or the brief, then run node world agent ${id} again`);
       return 0;
     }
@@ -314,11 +313,8 @@ export async function run(argv) {
     // 8. The quote, then rendering, screening and the agent's own retakes.
     const { run: quote } = await import('./quote.js');
     await quote([id]);
-    if (!await confirm(brief, 'spend', 'Render the films for the price above?')) return 0;
-    // A saved yes from another person or an earlier version keeps render's Spark limit on.
-    const limited = brief.approvals?.spend !== undefined && !answeredHere(paths, brief.approvals);
-    if (limited) log.info(`Using the answers saved in this world: each render may spend up to SOGNI_MAX_SPARK (${process.env.SOGNI_MAX_SPARK || 2000}) Spark. For more, pass your answers with --brief`);
-    const skipCanary = brief.approvals?.canary === 'skip';
+    if (!await confirm(answers, 'spend', 'Render the films for the price above?')) return 0;
+    const skipCanary = answers.approvals?.canary === 'skip';
     const { run: render } = await import('./render.js');
     const { run: screen } = await import('./screen.js');
     state.retakes ??= {};
@@ -347,7 +343,7 @@ export async function run(argv) {
       const todo = [...status.byState.unrendered, ...status.byState.failed, ...status.byState.rejected, ...status.byState.rendering, ...status.byState.finalize].filter(given);
       if (todo.length) {
         log.title(`Rendering ${canaryOpen ? 'the canary' : `${todo.length} film${todo.length === 1 ? '' : 's'}`} (round ${round})`);
-        await render([id, ...(canaryOpen ? ['--canary'] : [...(skipCanary ? ['--skip-canary'] : []), ...todo.flatMap(f => ['--only', f])]), ...(limited ? [] : ['--yes'])]);
+        await render([id, ...(canaryOpen ? ['--canary'] : [...(skipCanary ? ['--skip-canary'] : []), ...todo.flatMap(f => ['--only', f])]), '--yes']);
       }
       await screen([id]);
       ({ plan } = readPlan(id));
@@ -383,7 +379,7 @@ export async function run(argv) {
       writePlan(id, doc);
       save();
     }
-    const drafts = brief.approvals?.review === 'drafts';
+    const drafts = answers.approvals?.review === 'drafts';
     const { run: build } = await import('./build.js');
     await build([id, ...(drafts ? ['--drafts'] : [])]);
     status = gather(id);

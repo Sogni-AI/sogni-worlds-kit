@@ -57,6 +57,23 @@ to know before you push a world to a public repository:
   only, and nothing on it is sent anywhere; only your verdicts and area notes are
   written, under `review/`.
 
+### Folders you keep elsewhere
+
+Any of these folders, one film's folder or a single photo can be a link to another
+place, such as `renders/` on a big disk. A world can also come from someone else, so
+a link that leads out of its folder counts only once you agreed to it on this computer:
+
+```bash
+node world trust my-trip            # lists each link and where it leads, then asks once
+node world trust my-trip --forget   # takes that back, and the answers saved in brief.yaml
+```
+
+The kit keeps this in `~/.config/sogni/worlds-trust.json`, outside every world. A link
+that leads somewhere else later is asked about again, and so is a new link inside a
+linked folder. `build/` can be a link; the files in it can't. Worlds that were there
+before the kit first kept this record go on as they were, also in other copies of the
+kit you have used on this computer: the first command names their links once.
+
 ## Each step
 
 ### 1–2. Stills

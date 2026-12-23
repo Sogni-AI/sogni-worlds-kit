@@ -1,11 +1,12 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdirSync, renameSync, symlinkSync, writeFileSync } from 'node:fs';
+import { mkdirSync, realpathSync, renameSync, symlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { Script } from 'node:vm';
 import { applyMark, applyVerdict, approveBuild, awaitingFilms, currentBuildTakes, startReviewServer } from '../cli/commands/review.js';
 import { readVerdicts, recordVerdict, filmState, listTakes } from '../cli/lib/takes.js';
 import { writeJson, sha256File } from '../cli/lib/files.js';
+import { agree } from '../cli/lib/trust.js';
 import { reviewPage } from '../cli/lib/review-page.js';
 import { canaryStatus } from '../cli/lib/canary.js';
 import { pathsAt, tempDir } from './helpers.js';
@@ -163,7 +164,9 @@ test('review server returns 400 on malformed URI and 404 on escaping or dangling
   const disk = join(outsideDir, 'renders');
   renameSync(paths.renders, disk);
   symlinkSync(disk, paths.renders, 'dir');
-  assert.equal((await fetch(`${url}/media/renders/a-loop/take-1.mp4`)).status, 200);
+  assert.equal((await fetch(`${url}/media/renders/a-loop/take-1.mp4`)).status, 404);
+  agree(paths.dir, { outside: [realpathSync(disk)] });
+  assert.equal((await fetch(`${url}/media/renders/a-loop/take-1.mp4`)).status, 200, 'agreed to while the page is open');
   symlinkSync(secret, join(disk, 'a-loop', 'take-2.mp4'));
   assert.equal((await fetch(`${url}/media/renders/a-loop/take-2.mp4`)).status, 404);
 

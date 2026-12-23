@@ -580,6 +580,8 @@ reviewer: nothing you could have caught should reach them.
 | SAM found nothing | The clicks scored below the threshold | Use one clear positive point on the object; add negatives separately |
 | Submission outcome unknown | The connection dropped mid-submit | Run the same command again; it reconciles, never duplicates |
 | A take keeps failing the same way | The direction causes it | Rewrite the direction (docs/directing-films.md#retakes) |
+| "renders" in worlds/… is a link to …, outside the world | The world keeps a folder or file elsewhere, and nobody agreed to that on this computer | Ask the person whether they set that up, naming the link and where it leads. Only on their yes: `node world trust <id> --yes`. Otherwise it came with the world: don't use it |
+| The answers saved in worlds/…/brief.yaml were not given on this computer | They came with the world, or someone edited them in the file | Show the person those answers. Only on their yes: `node world agent <id> --brief worlds/<id>/brief.yaml` |
 | Sensitive content detected (narration) | The voice model's own check refused the line; a resigned or despairing phrase can trip it | Reword that line in `world.yaml` and run `narrate` again; tell the person what changed |
 
 ## Tools beyond the pipeline: the Sogni Creative Agent Skill

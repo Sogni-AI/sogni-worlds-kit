@@ -8,6 +8,7 @@ import { worldPath } from '../lib/paths.js';
 import { imagePart } from '../lib/llm.js';
 import { paint, PAINT_SIZES } from '../lib/paint.js';
 import { readJson, writeJson } from '../lib/files.js';
+import { pictureFile } from './brief.js';
 import { critiqueStory, STORY_CRAFT } from './story.js';
 
 const str = (min, max) => ({ type: 'string', ...(min ? { minLength: min } : {}), ...(max ? { maxLength: max } : {}) });
@@ -256,21 +257,28 @@ async function pick(llm, { place, bible, candidates, referenceParts, fullPrompt 
   });
 }
 
+/** The person's reference pictures, each named, as the models see them. */
+export const referencePictures = async (paths, brief) => (await Promise.all((brief.paint.references ?? []).map(async (ref, i) =>
+  [{ type: 'text', text: `Reference ${i} (${ref.who}):` }, await imagePart(pictureFile(paths, brief, ref.file))]))).flat();
+
 /**
  * Paint every place in the bible into photos/, numbered in order. Resumable:
  * a place whose photo exists is skipped. Returns the place list with files.
  */
-export async function paintPlaces(llm, session, { paths, brief, bible, references, say }) {
+export async function paintPlaces(llm, session, { paths, brief, bible, say }) {
   const canvas = brief.paint.canvas ?? '1344x768';
   const [width, height] = PAINT_SIZES[canvas] ?? PAINT_SIZES['1344x768'];
   const dir = worldPath(paths, paths.dir, 'agent', 'paint');
   mkdirSync(dir, { recursive: true });
   mkdirSync(worldPath(paths, paths.photos), { recursive: true });
   const record = readJson(worldPath(paths, dir, 'paint.json'), {});
-  const referenceParts = (await Promise.all(references.map(async (ref, i) => [{ type: 'text', text: `Reference ${i} (${ref.who}):` }, await imagePart(ref.file)]))).flat();
+  const references = brief.paint.references ?? [];
+  const photo = (place, index) => worldPath(paths, paths.photos, `${String(index + 1).padStart(2, '0')}-${place.id}.png`);
+  // Places that are all painted need no reference any more.
+  const referenceParts = bible.places.every((place, index) => existsSync(photo(place, index))) ? [] : await referencePictures(paths, brief);
   const out = [];
   for (const [index, place] of bible.places.entries()) {
-    const file = worldPath(paths, paths.photos, `${String(index + 1).padStart(2, '0')}-${place.id}.png`);
+    const file = photo(place, index);
     if (existsSync(file)) { out.push({ ...place, file }); continue; }
     const cast = bible.characters.filter(c => place.characters.includes(c.id));
     const refs = cast.filter(c => c.reference >= 0 && references[c.reference]).map(c => readFileSync(references[c.reference].file)).slice(0, 2);

@@ -3,13 +3,13 @@
 // for anything missing (in the terminal), or reads it all from --brief for an
 // unattended run. It never invents what only the person can say.
 import { constants, copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { homedir } from 'node:os';
-import { basename, extname, isAbsolute, join, resolve } from 'node:path';
+import { basename, extname, isAbsolute, join, relative, resolve } from 'node:path';
 import { createInterface } from 'node:readline/promises';
 import { parse, stringify } from 'yaml';
 import { PHOTO_EXTENSIONS, slug } from '../lib/stills.js';
-import { readJson, sha256, writeJson } from '../lib/files.js';
-import { worldFile, worldPath } from '../lib/paths.js';
+import { ask } from '../lib/log.js';
+import { isInsideWorld, printable, shown, worldFile, worldPath } from '../lib/paths.js';
+import { agree, givenHere, partsOf } from '../lib/trust.js';
 
 export const briefFile = paths => worldFile(paths, 'brief.yaml');
 
@@ -18,24 +18,24 @@ export function readBrief(paths) {
   return existsSync(file) ? parse(readFileSync(file, 'utf8')) ?? {} : null;
 }
 
-/** Which standing answers were given on this computer, for each world. The world's own folder may have other owners. */
-export const ANSWERS_FILE = join(homedir(), '.config', 'sogni', 'worlds-agent-answers.json');
-
-export function rememberAnswers(paths, approvals, file = ANSWERS_FILE) {
-  try {
-    writeJson(file, { ...readJson(file, {}), [paths.dir]: sha256(JSON.stringify(approvals)) });
-  } catch {
-    // Not remembered: a later run keeps the Spark limit until the brief is passed again.
-  }
+/** Remember what was given in this run, with --brief or in the terminal: it counts in later runs too. */
+export function keepGiven(paths, brief, saved) {
+  const given = partsOf(brief), pictures = brief.photos?.length ? 'photos' : 'paint';
+  if (brief.approvals === saved.approvals) delete given.answers;
+  if (brief[pictures] === saved[pictures]) delete given.files;
+  if (Object.keys(given).length) agree(paths.dir, given);
 }
 
-/** Were these answers given on this computer, with --brief? */
-export function answeredHere(paths, approvals, file = ANSWERS_FILE) {
-  try {
-    return readJson(file, {})[paths.dir] === sha256(JSON.stringify(approvals));
-  } catch {
-    return false;
-  }
+const useSaved = paths => `node world agent ${paths.id} --brief ${shown(briefFile(paths))}`;
+
+/** The brief to take standing answers from. A world can come from someone else: answers nobody gave on this computer are left out. */
+export const ownAnswers = (paths, brief) => (givenHere(paths.dir, brief, 'answers') ? brief
+  : { unused: `The answers saved in ${shown(briefFile(paths))} were not given on this computer, so they are not used. To use them: ${useSaved(paths)}` });
+
+/** A picture the brief names. One from outside the world is read only when it was named on this computer. */
+export function pictureFile(paths, brief, file) {
+  if (isInsideWorld(paths.dir, relative(paths.dir, resolve(file))) || givenHere(paths.dir, brief, 'files')) return file;
+  throw new Error(printable(`${shown(briefFile(paths))} names ${file}, outside this world, and was not given on this computer. If you want that picture in this world: ${useSaved(paths)}`));
 }
 
 export function writeBrief(paths, brief) {
@@ -101,16 +101,13 @@ export async function interview(brief) {
 export async function confirm(brief, key, question) {
   const standing = brief.approvals?.[key];
   if (standing !== undefined) return standing === true || standing === 'yes' || standing === 'skip' || standing === 'drafts';
+  if (brief.unused) console.log(brief.unused);
+  delete brief.unused; // said once
   if (!process.stdin.isTTY) {
     console.log(`Waiting for your answer. Run in a terminal or pass --brief <file> with approvals.${key}.`);
     return false;
   }
-  const rl = createInterface({ input: process.stdin, output: process.stdout });
-  try {
-    return /^y/i.test((await rl.question(`\n${question} [y/N] `)).trim());
-  } finally {
-    rl.close();
-  }
+  return ask(question);
 }
 
 /**
@@ -125,7 +122,7 @@ export function placePhotos(paths, brief) {
     const name = `${String(index + 1).padStart(2, '0')}-${id}${extname(photo.file).toLowerCase()}`;
     const target = worldPath(paths, paths.photos, name);
     if (!existsSync(target)) {
-      if (!existsSync(photo.file)) throw new Error(`The brief names a photo that is not there: ${photo.file}`);
+      if (!existsSync(pictureFile(paths, brief, photo.file))) throw new Error(`The brief names a photo that is not there: ${photo.file}`);
       copyFileSync(photo.file, target, constants.COPYFILE_EXCL);
     }
     placed.push({ ...photo, id, name });

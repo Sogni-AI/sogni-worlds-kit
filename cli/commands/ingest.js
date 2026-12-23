@@ -1,7 +1,7 @@
-import { existsSync, mkdirSync, readdirSync, realpathSync } from 'node:fs';
-import { extname, join, relative } from 'node:path';
+import { existsSync, mkdirSync, readdirSync } from 'node:fs';
+import { extname, relative } from 'node:path';
 import { parse } from '../index.js';
-import { isInsideWorld, resolveWorldId, shown, worldPath } from '../lib/paths.js';
+import { resolveWorldId, shown, worldPath } from '../lib/paths.js';
 import { readPlan, writePlan } from '../lib/plan.js';
 import { canvasByName, canvasFor, CANVASES, delivered } from '../lib/h3.js';
 import { exposureOf, PHOTO_EXTENSIONS, planStill, readablePhoto, slug, uprightSize, writePreview, writeStill } from '../lib/stills.js';
@@ -23,13 +23,10 @@ export async function run(argv) {
     : [];
   if (!photos.length && !plan.places.length) throw new Error(`No photos in ${shown(paths.photos)}/ yet (JPEG, PNG, HEIC, WebP or TIFF, full size)`);
 
-  const linked = photos.filter(name => !isInsideWorld(paths.dir, `photos/${name}`));
-  if (linked.length) log.info(`${linked.length} of ${photos.length} photo${photos.length === 1 ? '' : 's'} linked from outside this world, e.g. ${realpathSync(join(paths.photos, linked[0]))}`);
-
   // Read every photo's upright size first: the world shares one canvas.
   const entries = [];
   for (const name of photos) {
-    const path = join(paths.photos, name);
+    const path = worldPath(paths, paths.photos, name);
     const bytes = readablePhoto(path, worldPath(paths, paths.cache), paths);
     const { width, height, metadata } = await uprightSize(bytes);
     entries.push({ name, path, bytes, width, height, metadata, placeId: slug(name) });

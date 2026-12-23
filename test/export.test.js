@@ -9,7 +9,7 @@ import { videoArgs } from '../cli/lib/delivery.js';
 import { ffmpeg } from '../cli/lib/media.js';
 import { previewLoop } from '../cli/lib/preview.js';
 import { writeJson } from '../cli/lib/files.js';
-import { pathsAt, tempDir } from './helpers.js';
+import { pathsAt, tempDir, trustLinks } from './helpers.js';
 
 const MiB = 1024 * 1024;
 const out = join('/tmp', 'dist', 'harbour');
@@ -25,6 +25,8 @@ test('export reads the manifest from the selected build folder', async () => {
   // build/ kept on another disk is read as usual.
   const moved = pathsAt(tempDir('export-moved'));
   symlinkSync(other, moved.build, 'dir');
+  await assert.rejects(exportWorld({ paths: moved, out: tempDir('site') }), /"build" in .* is a link to .*, outside the world/);
+  trustLinks(moved.dir);
   await assert.rejects(exportWorld({ paths: moved, out: tempDir('site') }), /not valid: format/);
 });
 

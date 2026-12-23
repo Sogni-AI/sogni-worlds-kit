@@ -316,12 +316,9 @@ function describe(journal) {
 
 function serveFile(request, response, paths, relativePath) {
   const lexical = resolve(paths.dir, relativePath);
-  const matched = SERVABLE.find(dir => lexical.startsWith(resolve(paths.dir, dir) + sep));
-  let dirPath = null;
-  try { if (matched) dirPath = worldPath(paths, resolve(paths.dir, matched)); } catch { /* not in this world */ }
-  if (!dirPath) { response.writeHead(404); response.end(); return; }
-  const checked = resolveContainedFile(dirPath, relative(dirPath, lexical));
-  if (!checked.ok || !checked.stat.isFile()) { response.writeHead(404); response.end(); return; }
+  const servable = SERVABLE.some(dir => lexical.startsWith(resolve(paths.dir, dir) + sep));
+  const checked = resolveContainedFile(paths.dir, relative(paths.dir, lexical));
+  if (!servable || !checked.ok || !checked.stat.isFile()) { response.writeHead(404); response.end(); return; }
   const target = checked.path;
   const size = checked.stat.size;
   const type = TYPES[extname(target).toLowerCase()] ?? 'application/octet-stream';

@@ -6,6 +6,7 @@ import { tmpdir } from 'node:os';
 import { execFile, execFileSync } from 'node:child_process';
 import { importSpendingJournals, recordAttempt, recordCoverage, recordFunding, recordRefund, recordSelection, readSpending, spendingReport, spendingFile, trackSpending } from '../cli/lib/spending.js';
 import { fetchStoredRecord } from '../cli/lib/sogni.js';
+import { trustLinks } from './helpers.js';
 
 const dir = () => mkdtempSync(join(tmpdir(), 'world-spend-'));
 const receipt = (projectId, usd, extra = {}) => ({ provider: 'sogni', projectId, kind: 'video', model: 'seedance', currency: 'spark', status: 'completed', charge: { usd, tokens: '1000', currency: 'spark' }, ...extra });
@@ -133,6 +134,8 @@ test('a project keeps its spending record when renders/ and spending/ are on ano
   mkdirSync(join(disk, 'spending'));
   for (const name of ['renders', 'spending']) symlinkSync(join(disk, name), join(root, name), 'dir');
   writeFileSync(join(disk, 'renders', 'old', 'take-1.json'), JSON.stringify({ projectId: 'old', model: 'video-model', status: 'completed' }));
+  assert.throws(() => importSpendingJournals(root), /"spending" in .* is a link to .*spending, outside the world\. .*: node world trust "/);
+  trustLinks(root);
   importSpendingJournals(root);
   assert.equal(spendingReport(root).project.attempts, 1);
   assert.match(readFileSync(join(disk, 'spending', 'ledger.jsonl'), 'utf8'), /"projectId":"old"/);
@@ -140,7 +143,7 @@ test('a project keeps its spending record when renders/ and spending/ are on ano
   rmSync(spendingFile(root));
   writeFileSync(join(disk, 'other.txt'), 'other');
   symlinkSync(join(disk, 'other.txt'), join(disk, 'spending', 'ledger.jsonl'));
-  assert.throws(() => recordAttempt(root, receipt('new', '1')), /leads outside its folder/);
+  assert.throws(() => recordAttempt(root, receipt('new', '1')), /"spending\/ledger\.jsonl" in .* is a link to .*other\.txt, outside the world/);
   assert.equal(readFileSync(join(disk, 'other.txt'), 'utf8'), 'other');
 });
 

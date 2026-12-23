@@ -1,6 +1,6 @@
 import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, writeFileSync } from 'node:fs';
 import { randomUUID } from 'node:crypto';
-import { basename, join } from 'node:path';
+import { basename } from 'node:path';
 import { parse } from '../index.js';
 import { readPlan, filmsOf } from '../lib/plan.js';
 import { filmId, loopId, resolveWorldId, shown, worldPath } from '../lib/paths.js';
@@ -85,10 +85,7 @@ export async function retraceFromMask(paths, key, previous, trace = maskVideoOut
   const done = previous.journal;
   // Receipt names reach the file system only after the same checks every other write uses.
   if (!artifactNamesValid(done)) throw new Error('Invalid tracking artifact names');
-  if (existsSync(paths.selections)) trackingSourceFile(paths, paths.selections);
-  const videoDir = join(paths.selections, 'video');
-  if (existsSync(videoDir)) trackingSourceFile(paths, videoDir);
-  worldPath(paths, videoDir);
+  const videoDir = worldPath(paths, paths.selections, 'video');
   if (!maskIntact(paths, done) || outlinesIntact(paths, done)) return null;
   const outlineFile = worldPath(paths, videoDir, done.outlines);
   writeJson(outlineFile, await trace(worldPath(paths, videoDir, done.mask), done.source, done.cleanup ?? {}, { version: done.traceVersion ?? 1, near: done.near ?? null }));
@@ -101,12 +98,7 @@ export async function retraceFromMask(paths, key, previous, trace = maskVideoOut
 export async function trackObject(task, session, refusals, { redo = false, wait = waitForProject, download = downloadResult, trace = maskVideoOutlines } = {}) {
   const { paths, key, select, source, sourceSha256, prompt, inputsHash } = task;
   if (!validKey(key)) throw new Error('Use ordinary place and object ids for video tracking');
-  // The selection directory is generated inside the world, never through a
-  // symlink supplied by an imported world.
-  if (existsSync(paths.selections)) trackingSourceFile(paths, paths.selections);
-  const videoDir = join(paths.selections, 'video');
-  if (existsSync(videoDir)) trackingSourceFile(paths, videoDir);
-  worldPath(paths, videoDir);
+  const videoDir = worldPath(paths, paths.selections, 'video');
   mkdirSync(videoDir, { recursive: true });
   const pointer = worldPath(paths, paths.selections, key + '.video.json');
   let previous = unfinishedAttempt(paths, key) ?? latestAttempt(paths, key, inputsHash);

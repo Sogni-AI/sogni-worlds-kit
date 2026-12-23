@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { existsSync, mkdirSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import sharp from 'sharp';
 import { buildWorld } from '../cli/commands/build.js';
@@ -11,7 +11,7 @@ import { ffmpeg, probe } from '../cli/lib/media.js';
 import { greyFrames, correlation } from '../cli/lib/screen.js';
 import { validateWorld, mediaEntries } from '../cli/lib/worldjson.js';
 import { measureFilm, fastStart } from '../cli/lib/delivery.js';
-import { tempDir, pathsAt, syntheticVideo } from './helpers.js';
+import { tempDir, pathsAt, syntheticVideo, trustLinks } from './helpers.js';
 import { videoSelectionHash, videoSelectionPrompt } from '../cli/lib/video-selection.js';
 
 const quiet = { step() {}, ok() {}, warn() {}, info() {}, fail() {}, title() {}, next() {}, dim() {} };
@@ -43,6 +43,9 @@ test('build and export work with build/, renders/ and photos/ kept on another di
   await sharp({ create: { width: 192, height: 128, channels: 3, background: '#335577' } }).jpeg().toFile(join(paths.stills, 'a.jpg'));
   await take(paths, 'a-loop', 1, { kind: 'loop', seconds: 1, source: 'testsrc2=size=SIZE:rate=24', verdict: 'approved' });
   const plan = { id: 'disk', title: 'Disk', places: [{ id: 'a', title: 'A', still: 'stills/a.jpg', loop: { frames: 124, action: 'x', sound: 'y' }, objects: [] }] };
+  await assert.rejects(buildWorld({ paths, plan, say: quiet }), /"build" in .* is a link to .*build, outside the world/);
+  assert.deepEqual(readdirSync(join(disk, 'build')), []);
+  trustLinks(paths.dir);
   const result = await buildWorld({ paths, plan, say: quiet });
   assert.deepEqual([...result.issues, ...result.delivery], []);
   assert.ok(existsSync(join(disk, 'build', 'films', 'a-loop.mp4')));
@@ -335,5 +338,5 @@ test('build resolves multi-speaker unrecorded narration lines and rejects escapi
   writeFileSync(secret, 'not-in-world');
   symlinkSync(secret, join(paths.music, 'escaped.mp3'));
   const badPlan = { ...plan, places: [{ ...plan.places[0], music: { file: 'music/escaped.mp3' } }] };
-  await assert.rejects(buildWorld({ paths, plan: badPlan, say: quiet }), /outside worlds\/multi\//);
+  await assert.rejects(buildWorld({ paths, plan: badPlan, say: quiet }), /"music\/escaped\.mp3" in .* is a link to .*secret\.mp3, outside the world/);
 });

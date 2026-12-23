@@ -6,13 +6,14 @@ import { parseArgs } from 'node:util';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { loadEnv } from './lib/env.js';
+import { trustRecord } from './lib/trust.js';
 import { CHECK_FLAG, checkForUpdate, updateNotice } from './lib/update-check.js';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 
 /** In the order you use them. */
 export const COMMANDS = [
-  ['Set up', ['setup', 'doctor', 'update']],
+  ['Set up', ['setup', 'doctor', 'update', 'trust']],
   ['Plan', ['new', 'ingest', 'lint', 'story', 'plan', 'quote']],
   ['Make', ['select', 'reveals', 'render', 'track', 'figures', 'narrate', 'music']],
   ['Judge', ['screen', 'joins', 'audit-clicks', 'note', 'reject', 'review']],
@@ -27,6 +28,7 @@ export async function main(argv) {
     checkForUpdate(); // the daily update check, in its own detached process
     return 0;
   }
+  trustRecord(); // the first start on a computer records the worlds that are already here, so they keep working
   // A newer kit? One line on stderr, at most once a day; stdout stays the command's.
   const notice = argv[0] === 'update' ? null : updateNotice({ argv });
   if (notice) console.error(notice);

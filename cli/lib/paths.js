@@ -1,7 +1,8 @@
 // Where everything lives. One world = one folder under worlds/<id>/.
-import { existsSync, lstatSync, readdirSync, realpathSync, statSync } from 'node:fs';
-import { basename, dirname, isAbsolute, join, relative, resolve, sep, win32 } from 'node:path';
+import { existsSync, lstatSync, readdirSync, readlinkSync, realpathSync, statSync } from 'node:fs';
+import { basename, dirname, isAbsolute, join, parse, relative, resolve, sep, win32 } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { agreed } from './trust.js';
 
 export const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 export const WORLDS = join(ROOT, 'worlds');
@@ -29,13 +30,10 @@ export function worldPaths(id) {
   };
 }
 
-export function listWorlds() {
-  if (!existsSync(WORLDS)) return [];
-  return readdirSync(WORLDS, { withFileTypes: true })
-    .filter(entry => entry.isDirectory() && existsSync(join(WORLDS, entry.name, 'world.yaml')))
-    .map(entry => entry.name)
-    .sort();
-}
+/** Every folder in worlds/, also one that has no world.yaml yet. */
+export const worldFolders = (worlds = WORLDS) => (existsSync(worlds) ? readdirSync(worlds, { withFileTypes: true }) : [])
+  .filter(entry => entry.isDirectory()).map(entry => entry.name).sort();
+export const listWorlds = () => worldFolders().filter(id => existsSync(join(WORLDS, id, 'world.yaml')));
 
 /**
  * The world a command acts on: the id given, or the only world there is.
@@ -65,9 +63,57 @@ function isStrictlyInside(root, target) {
   const rel = relative(root, target);
   return Boolean(rel) && rel !== '..' && !rel.startsWith(`..${sep}`) && !isAbsolute(rel);
 }
+export const within = (place, path) => path === place || isStrictlyInside(place, path);
 
-// Check both the requested name and the nearest existing entry. A missing
-// leaf can be created, but a dangling link is still an existing entry.
+/** Where a path leads through every link in it, also while the disk it leads to is not connected. */
+function destination(path) {
+  try {
+    return realpathSync(path);
+  } catch (error) {
+    if (error.code !== 'ENOENT') throw error;
+  }
+  let at = parse(path).root, links = 0;
+  const parts = path.slice(at.length).split(sep);
+  while (parts.length) {
+    at = join(at, parts.shift()); // no link is left in it, so ".." is the folder it is in
+    if (!lstatSync(at, { throwIfNoEntry: false })?.isSymbolicLink()) continue;
+    if (++links > 40) throw new Error(`Too many links in ${path}`);
+    const link = readlinkSync(at), { root } = parse(link);
+    at = root || dirname(at);
+    parts.unshift(...link.slice(root.length).split(sep));
+  }
+  return at;
+}
+
+/**
+ * The links that lead out of a world's folder: [{ name, to }]. A folder one of them leads to is looked into only when it
+ * may be entered, and as deep as the kit's own files go there (renders/<film>/<take>). build/ takes no links inside.
+ */
+export function outsideLinks(worldDir, mayEnter = to => agreed(worldDir, to)) {
+  const root = realpathSync(worldDir), links = [], seen = new Set([root]), folders = [[root, '', root]];
+  for (const [folder, at, place] of folders) {
+    let entries = [];
+    try { entries = readdirSync(folder, { withFileTypes: true }); } catch { /* a file, or a disk that is not connected */ }
+    for (const entry of entries) {
+      const name = join(at, entry.name), link = entry.isSymbolicLink();
+      let to = join(folder, entry.name);
+      if (link) {
+        try { to = destination(to); } catch { continue; }
+        if (within(root, to) || within(place, to)) continue;
+        links.push({ name, to });
+      }
+      const from = link ? to : place, enter = link ? mayEnter(to) : entry.isDirectory();
+      if (!enter || seen.has(to) || name === 'build' || (from !== root && name.split(sep).length > 2)) continue;
+      seen.add(to);
+      folders.push([to, name, from]);
+    }
+  }
+  return links;
+}
+
+// Follows a name into a folder: { target } when it is not there yet, { target, actual } when it is. A link may lead out
+// only to a place agreed to on this computer (trust.js), connected or not; { link, to } names one that was not. Null: any
+// other path that is not in the folder.
 function locate(rootDir, name) {
   if (typeof name !== 'string' || !name || name.includes('\0') || win32.parse(name).root ||
       win32.normalize(name).split('\\')[0] === '..' || (sep === '\\' && name.includes(':'))) return null;
@@ -77,25 +123,47 @@ function locate(rootDir, name) {
   try {
     if (!existsSync(root)) return { target };
     const realRoot = realpathSync(root);
-    let entry = target;
-    while (entry !== root && !lstatSync(entry, { throwIfNoEntry: false })) entry = dirname(entry);
-    const actual = realpathSync(entry);
-    if (entry !== target && actual === realRoot) return { target };
-    if (!isStrictlyInside(realRoot, actual)) return null;
-    return entry === target ? { target, actual } : { target };
+    let actual = realRoot, link = '';
+    for (const part of relative(root, target).split(sep)) {
+      actual = join(actual, part);
+      link = join(link, part);
+      const entry = lstatSync(actual, { throwIfNoEntry: false });
+      if (!entry) return { target };
+      if (!entry.isSymbolicLink()) continue;
+      actual = destination(actual);
+      const found = existsSync(actual);
+      if (found && isStrictlyInside(realRoot, actual)) continue;
+      if (within(realRoot, actual)) return null;
+      if (!agreed(root, actual)) return { link, to: actual };
+      if (!found) return { target };
+    }
+    return { target, actual };
   } catch {
     return null;
   }
 }
 
+/** Text with names from a world in it: control characters can't change what the terminal shows. */
+export const printable = text => text.replace(/[\p{Cc}\p{Cf}]/gu, character => `\\u{${character.codePointAt(0).toString(16)}}`);
+
+/** The command for what a world may use elsewhere: with its id, or with the whole path of a folder that is not in worlds/. */
+export const trustCommand = dir => `node world trust ${dirname(resolve(dir)) === WORLDS ? basename(dir) : `"${resolve(dir)}"`}`;
+
+/** What to say about a link nobody agreed to on this computer, and the command that settles it; null for any other path. */
+export function leadsOut({ dir }, name) {
+  const { link, to } = locate(dir, name) ?? {};
+  if (!link || !outsideLinks(dir).some(found => found.to === to)) return null; // `trust` would not list it
+  return printable(`"${link}" in ${shown(dir)}/ is a link to ${to}, outside the world. If you set that up yourself, run once: ${trustCommand(dir)}`);
+}
+
 export function isInsideWorld(worldDir, relativePath) {
-  return Boolean(locate(worldDir, relativePath));
+  return Boolean(locate(worldDir, relativePath)?.target);
 }
 
 /** Resolve an existing entry, distinguishing missing files from invalid paths. */
 export function resolveContainedFile(rootDir, relativePath) {
   const file = locate(rootDir, relativePath);
-  if (!file) return { ok: false, reason: 'outside' };
+  if (!file?.target) return { ok: false, reason: 'outside' };
   if (!file.actual) return { ok: false, reason: 'missing' };
   try {
     return { ok: true, path: file.actual, stat: statSync(file.actual) };
@@ -112,35 +180,28 @@ export function fileName(name) {
   return name;
 }
 
-/**
- * A file or folder the kit keeps in a world (photos/, renders/<film>/, build/ ...). A folder may be a link,
- * because people keep the big ones on another disk. A file may not lead out of the folder it is in.
- */
+/** A file or folder the kit keeps in a world (photos/, renders/<film>/, build/ ...). */
 export function worldPath(paths, dir, ...names) {
   const name = join(relative(paths.dir, dir), ...names.map(fileName));
   const file = locate(paths.dir, name);
-  if (file) return file.target;
-  const root = resolve(paths.dir), target = resolve(root, name), parent = dirname(target);
-  // A folder on a disk that is not connected counts as missing.
-  const folder = parent === root || statSync(target, { throwIfNoEntry: false })?.isDirectory();
-  if (isStrictlyInside(root, target) && (folder || locate(parent, basename(target)))) return target;
-  throw new Error(`"${name}" leads outside its folder: put the file itself there instead of a link`);
+  if (!file?.target) throw new Error(leadsOut(paths, name) ?? `"${name}" leads outside its folder: put the file itself there instead of a link`);
+  return file.target;
 }
 
 /** Only the build folder and its own files go to the player. */
 export function buildFile(paths, name) {
   const dir = worldPath(paths, paths.build);
   const file = locate(dir, name);
-  if (!file) throw new Error(`Build file "${name}" is outside build/`);
+  if (!file?.target) throw new Error(`Build file "${name}" is outside build/`);
   return file.actual ?? file.target;
 }
 
 /** The absolute path of a file named in world.yaml; throws when it points outside the world. */
 export function worldFile(paths, relativePath, what = 'a file') {
   const file = locate(paths.dir, relativePath);
-  if (!file) {
+  if (!file?.target) {
     if (!paths.id) throw new Error(`${what} "${relativePath}" is outside the project folder`);
-    throw new Error(`${what} "${relativePath}" is outside worlds/${paths.id}/: paths in world.yaml are relative to the world's folder (e.g. stills/harbour.jpg)`);
+    throw new Error(leadsOut(paths, relativePath) ?? `${what} "${relativePath}" is outside worlds/${paths.id}/: paths in world.yaml are relative to the world's folder (e.g. stills/harbour.jpg)`);
   }
   return file.target;
 }

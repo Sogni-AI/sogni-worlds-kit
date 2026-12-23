@@ -24,13 +24,13 @@
 // Coordinates are fractions of the still's width and height (0..1).
 import { existsSync, readFileSync, writeFileSync, renameSync } from 'node:fs';
 import { parseDocument, stringify } from 'yaml';
-import { worldPaths, filmId, loopId, backId } from './paths.js';
+import { worldPath, worldPaths, filmId, loopId, backId } from './paths.js';
 import { LOOP_FRAMES } from './h3.js';
 import { isPartnerFilm, SEEDANCE_LOOP_FRAMES } from './seedance.js';
 
 export function readPlan(id) {
   const paths = worldPaths(id);
-  if (!existsSync(paths.plan)) throw new Error(`worlds/${id}/world.yaml is missing`);
+  if (!existsSync(worldPath(paths, paths.plan))) throw new Error(`worlds/${id}/world.yaml is missing`);
   const text = readFileSync(paths.plan, 'utf8');
   const doc = parseDocument(text, { keepSourceTokens: false });
   if (doc.errors.length) throw new Error(`worlds/${id}/world.yaml does not parse: ${doc.errors[0].message}`);
