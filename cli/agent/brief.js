@@ -3,26 +3,39 @@
 // for anything missing (in the terminal), or reads it all from --brief for an
 // unattended run. It never invents what only the person can say.
 import { constants, copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { basename, extname, isAbsolute, join, relative, resolve } from 'node:path';
+import { homedir } from 'node:os';
+import { basename, extname, isAbsolute, join, resolve } from 'node:path';
 import { createInterface } from 'node:readline/promises';
 import { parse, stringify } from 'yaml';
 import { PHOTO_EXTENSIONS, slug } from '../lib/stills.js';
+import { readJson, sha256, writeJson } from '../lib/files.js';
 import { worldFile, worldPath } from '../lib/paths.js';
 
 export const briefFile = paths => worldFile(paths, 'brief.yaml');
 
-/** Files saved with a world are relative to it. A supplied brief has its own base. */
-export function savedInput(paths, file) {
-  return worldFile(paths, isAbsolute(file) ? relative(paths.dir, file) : file, 'Saved input (pass --brief for a new import)');
-}
-
 export function readBrief(paths) {
   const file = briefFile(paths);
-  if (!existsSync(file)) return null;
-  const brief = parse(readFileSync(file, 'utf8')) ?? {};
-  // Resume the story. Only --brief supplies standing answers for this run.
-  delete brief.approvals;
-  return brief;
+  return existsSync(file) ? parse(readFileSync(file, 'utf8')) ?? {} : null;
+}
+
+/** Which standing answers were given on this computer, for each world. The world's own folder may have other owners. */
+export const ANSWERS_FILE = join(homedir(), '.config', 'sogni', 'worlds-agent-answers.json');
+
+export function rememberAnswers(paths, approvals, file = ANSWERS_FILE) {
+  try {
+    writeJson(file, { ...readJson(file, {}), [paths.dir]: sha256(JSON.stringify(approvals)) });
+  } catch {
+    // Not remembered: a later run keeps the Spark limit until the brief is passed again.
+  }
+}
+
+/** Were these answers given on this computer, with --brief? */
+export function answeredHere(paths, approvals, file = ANSWERS_FILE) {
+  try {
+    return readJson(file, {})[paths.dir] === sha256(JSON.stringify(approvals));
+  } catch {
+    return false;
+  }
 }
 
 export function writeBrief(paths, brief) {
@@ -104,7 +117,7 @@ export async function confirm(brief, key, question) {
  * Copy the person's photos into photos/ named in story order, so the place
  * ids come out as the agent will refer to them. Never modifies the originals.
  */
-export function placePhotos(paths, brief, { supplied = false } = {}) {
+export function placePhotos(paths, brief) {
   mkdirSync(worldPath(paths, paths.photos), { recursive: true });
   const placed = [];
   brief.photos.forEach((photo, index) => {
@@ -112,9 +125,8 @@ export function placePhotos(paths, brief, { supplied = false } = {}) {
     const name = `${String(index + 1).padStart(2, '0')}-${id}${extname(photo.file).toLowerCase()}`;
     const target = worldPath(paths, paths.photos, name);
     if (!existsSync(target)) {
-      const source = supplied ? photo.file : savedInput(paths, photo.file);
-      if (!existsSync(source)) throw new Error(`The brief names a photo that is not there: ${photo.file}`);
-      copyFileSync(source, target, constants.COPYFILE_EXCL);
+      if (!existsSync(photo.file)) throw new Error(`The brief names a photo that is not there: ${photo.file}`);
+      copyFileSync(photo.file, target, constants.COPYFILE_EXCL);
     }
     placed.push({ ...photo, id, name });
   });

@@ -46,7 +46,7 @@ const JUDGE_SCHEMA = {
  */
 async function takeFrames(take, cacheDir) {
   const total = take.screen?.probe?.frames ?? take.journal.frames;
-  const strips = (take.screen?.changes ?? []).map(path => takeImage(take, path)).filter(existsSync).slice(0, 2);
+  const strips = (take.screen?.changes ?? []).map(path => takeImage(take, path)).filter(path => path && existsSync(path)).slice(0, 2);
   const flagged = (take.screen?.flags ?? []).filter(f => Number.isInteger(f.frame)).map(f => f.frame);
   // The opening at fixed times (whether the clicked thing leads shows in the first seconds), then the rest spread out.
   const early = [12, 36].map(f => Math.min(total - 1, f));

@@ -1,6 +1,6 @@
 // Where everything lives. One world = one folder under worlds/<id>/.
 import { existsSync, lstatSync, readdirSync, realpathSync, statSync } from 'node:fs';
-import { dirname, isAbsolute, join, relative, resolve, sep, win32 } from 'node:path';
+import { basename, dirname, isAbsolute, join, relative, resolve, sep, win32 } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 export const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
@@ -10,11 +10,10 @@ export const EXAMPLES = join(ROOT, 'examples');
 /** Every path inside one world's folder. Only world.yaml is written by hand. */
 export function worldPaths(id) {
   const dir = join(WORLDS, fileName(id));
-  if (lstatSync(dir, { throwIfNoEntry: false })?.isSymbolicLink()) throw new Error(`Expected a world folder at worlds/${id}`);
   return {
     id,
     dir,
-    plan: worldFile({ dir, id }, 'world.yaml'), // the plan: places, objects, films, voices, music
+    plan: join(dir, 'world.yaml'),       // the plan: places, objects, films, voices, music
     photos: join(dir, 'photos'),         // your originals, never modified
     stills: join(dir, 'stills'),         // canonical stills made once by `ingest`, immutable
     keyframes: join(dir, 'keyframes'),   // optional extra stills pinned inside a film
@@ -76,11 +75,11 @@ function locate(rootDir, name) {
   const target = resolve(root, name);
   if (!isStrictlyInside(root, target)) return null;
   try {
-    if (!lstatSync(root, { throwIfNoEntry: false })) return { target };
-    const realRoot = realpathSync.native(root);
+    if (!existsSync(root)) return { target };
+    const realRoot = realpathSync(root);
     let entry = target;
     while (entry !== root && !lstatSync(entry, { throwIfNoEntry: false })) entry = dirname(entry);
-    const actual = realpathSync.native(entry);
+    const actual = realpathSync(entry);
     if (entry !== target && actual === realRoot) return { target };
     if (!isStrictlyInside(realRoot, actual)) return null;
     return entry === target ? { target, actual } : { target };
@@ -113,24 +112,24 @@ export function fileName(name) {
   return name;
 }
 
-/** Keep generated files relative to the world even when a subfolder is linked. */
+/**
+ * A file or folder the kit keeps in a world (photos/, renders/<film>/, build/ ...). A folder may be a link,
+ * because people keep the big ones on another disk. A file may not lead out of the folder it is in.
+ */
 export function worldPath(paths, dir, ...names) {
-  return worldFile(paths, join(relative(paths.dir, dir), ...names.map(fileName)));
-}
-
-/** Recordings, samples and their descriptions belong together in voices/. */
-export function voiceFile(paths, name, what = 'Voice file') {
-  const dir = worldFile(paths, 'voices');
-  const path = worldFile(paths, name, what);
-  const file = locate(dir, relative(dir, path));
-  if (!file) throw new Error(`${what} "${name}" is outside voices/. Put the recording in voices/.`);
-  return file.target;
+  const name = join(relative(paths.dir, dir), ...names.map(fileName));
+  const file = locate(paths.dir, name);
+  if (file) return file.target;
+  const root = resolve(paths.dir), target = resolve(root, name), parent = dirname(target);
+  // A folder on a disk that is not connected counts as missing.
+  const folder = parent === root || statSync(target, { throwIfNoEntry: false })?.isDirectory();
+  if (isStrictlyInside(root, target) && (folder || locate(parent, basename(target)))) return target;
+  throw new Error(`"${name}" leads outside its folder: put the file itself there instead of a link`);
 }
 
 /** Only the build folder and its own files go to the player. */
 export function buildFile(paths, name) {
   const dir = worldPath(paths, paths.build);
-  if (lstatSync(dir, { throwIfNoEntry: false })?.isSymbolicLink()) throw new Error('Expected build/ to be a regular folder');
   const file = locate(dir, name);
   if (!file) throw new Error(`Build file "${name}" is outside build/`);
   return file.actual ?? file.target;

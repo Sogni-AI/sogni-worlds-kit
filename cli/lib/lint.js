@@ -14,7 +14,7 @@ import { CANVASES, isValidFrames, ON_ONE_STILL, PROMPT_LIMIT, VALID_FRAMES, writ
 import { filmPrompt, FILM_MODELS, HAPPYWAN_FRAMES, isHappywan, isHappywanFrames, isHappywanUncensored, isPartnerFilm, isSeedance, isSeedanceFrames, SEEDANCE_FRAMES, shapeFor } from './seedance.js';
 import { pushInIssues } from './pushin.js';
 import { filmsOf, matureWorld, placeById } from './plan.js';
-import { isInsideWorld, voiceFile } from './paths.js';
+import { isInsideWorld } from './paths.js';
 import { correlation, layoutOf, SAME_VIEW } from './screen.js';
 import { detailsIssues } from './worldjson.js';
 
@@ -336,7 +336,8 @@ export function lintPlan(plan, paths, { checkFiles = true } = {}) {
     ids.add(place.id);
     if (!place.still) add('error', where, 'no still: run `node world ingest`');
     else if (contained(where, 'still', place.still) && checkFiles && !existsSync(file(place.still))) add('error', where, `${place.still} is missing`);
-    contained(where, 'photo', place.photo);
+    // A photo in photos/ may be a link to the original: ingest reads it where it is.
+    if (!/^photos[/\\][^/\\]+$/.test(place.photo ?? '')) contained(where, 'photo', place.photo);
     if (!place.title) add('warn', where, 'give the place a title');
     if (place.ending !== undefined && place.ending !== null) {
       if (!['death', 'end'].includes(place.ending?.kind)) add('error', `${where}.ending`, 'kind is death (the visitor can rewind and choose again) or end');
@@ -430,14 +431,7 @@ export function lintPlan(plan, paths, { checkFiles = true } = {}) {
   for (const [name, voice] of Object.entries(plan.voices)) {
     if (voice?.clone) {
       if (!voice.transcript) add('error', `voices.${name}`, 'a cloned voice needs the exact transcript of its recording');
-      if (contained(`voices.${name}`, 'recording', voice.clone)) {
-        try {
-          const recording = voiceFile(paths, voice.clone);
-          if (checkFiles && !existsSync(recording)) add('error', `voices.${name}`, `${voice.clone} is missing`);
-        } catch (error) {
-          add('error', `voices.${name}`, error.message);
-        }
-      }
+      if (contained(`voices.${name}`, 'recording', voice.clone) && checkFiles && !existsSync(file(voice.clone))) add('error', `voices.${name}`, `${voice.clone} is missing`);
     } else if (!voice?.design) add('error', `voices.${name}`, 'give `clone` (a recording you own) or `design` (a description)');
     // A designed voice is designed once on its sample: what the character would say, in their own manner.
     if (voice?.sample !== undefined && voice?.sample !== null) {

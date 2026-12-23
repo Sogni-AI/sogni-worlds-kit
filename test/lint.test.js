@@ -180,6 +180,20 @@ test('plan paths must stay inside the world folder', () => {
   assert.deepEqual(outside.sort(), ['films.a-door.keyframes', 'music', 'places.a', 'voices.me'].sort());
 });
 
+test('a photo in photos/ may be a link to the original; a photo path stays in the world', async () => {
+  const { mkdirSync, symlinkSync, writeFileSync } = await import('node:fs');
+  const { join } = await import('node:path');
+  const { tempDir } = await import('./helpers.js');
+  const dir = tempDir('lint-photo'), library = tempDir('lint-library');
+  mkdirSync(join(dir, 'photos'));
+  writeFileSync(join(library, 'beach.jpg'), 'photo');
+  symlinkSync(join(library, 'beach.jpg'), join(dir, 'photos', 'beach.jpg'));
+  const outside = photo => lintPlan({ id: 'trip', title: 'T', canvas: '1152x768', order: 'free', voices: {}, places: [{ id: 'a', photo, still: 'stills/a.jpg', title: 'A', seen: 'x', objects: [] }] }, { dir }, { checkFiles: false })
+    .filter(f => /outside the world's folder/.test(f.message)).length;
+  assert.equal(outside('photos/beach.jpg'), 0);
+  assert.equal(outside('../beach.jpg'), 1);
+});
+
 test('a crossing between two stills of one view is warned about; one between places is not', async () => {
   const { mkdirSync } = await import('node:fs');
   const { join } = await import('node:path');

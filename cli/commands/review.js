@@ -6,7 +6,7 @@ import { extname, relative, resolve, sep } from 'node:path';
 import { parse } from '../index.js';
 import { log } from '../lib/log.js';
 import { endPictures, filmsOf, pictureById, placeById, readPlan } from '../lib/plan.js';
-import { isInsideWorld, resolveContainedFile, resolveWorldId, shown, worldFile, worldPath } from '../lib/paths.js';
+import { resolveContainedFile, resolveWorldId, shown, worldFile, worldPath } from '../lib/paths.js';
 import { addNote, addStillNote, listTakes, marksDir, normalBox, recordVerdict, readVerdicts, readNotes, readStillNotes, VERDICTS } from '../lib/takes.js';
 import { ffmpeg } from '../lib/media.js';
 import { reviewPage } from '../lib/review-page.js';
@@ -317,8 +317,9 @@ function describe(journal) {
 function serveFile(request, response, paths, relativePath) {
   const lexical = resolve(paths.dir, relativePath);
   const matched = SERVABLE.find(dir => lexical.startsWith(resolve(paths.dir, dir) + sep));
-  if (!matched || !isInsideWorld(paths.dir, matched)) { response.writeHead(404); response.end(); return; }
-  const dirPath = resolve(paths.dir, matched);
+  let dirPath = null;
+  try { if (matched) dirPath = worldPath(paths, resolve(paths.dir, matched)); } catch { /* not in this world */ }
+  if (!dirPath) { response.writeHead(404); response.end(); return; }
   const checked = resolveContainedFile(dirPath, relative(dirPath, lexical));
   if (!checked.ok || !checked.stat.isFile()) { response.writeHead(404); response.end(); return; }
   const target = checked.path;

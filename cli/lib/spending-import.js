@@ -2,7 +2,7 @@
 import { createHash } from 'node:crypto';
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { join, relative } from 'node:path';
-import { worldFile } from './paths.js';
+import { worldPath } from './paths.js';
 
 export function legacyAttempts(dir) {
   const found = new Map();
@@ -39,6 +39,6 @@ export function legacyAttempts(dir) {
       }
     }
   };
-  for (const [folder, kind] of [['renders', 'video'], ['audio', 'audio'], ['voices', 'audio'], ['figures', '3d'], ['selections', 'image'], ['reveals', 'image'], ['agent/paint', 'image']]) walk(worldFile({ dir }, folder), kind);
+  for (const [folder, kind] of [['renders', 'video'], ['audio', 'audio'], ['voices', 'audio'], ['figures', '3d'], ['selections', 'image'], ['reveals', 'image'], ['agent/paint', 'image']]) walk(worldPath({ dir }, dir, ...folder.split('/')), kind);
   return [...found.values()];
 }

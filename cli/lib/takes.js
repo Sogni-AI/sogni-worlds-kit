@@ -15,7 +15,7 @@
 // Verdicts are pinned to the exact file (its SHA-256), never to a name, so a
 // re-rendered file can never inherit an approval it did not earn.
 import { existsSync, readdirSync, statSync } from 'node:fs';
-import { relative, resolve } from 'node:path';
+import { resolve } from 'node:path';
 import { readJson, sha256File, writeJson } from './files.js';
 import { ROOT, worldFile, worldPath } from './paths.js';
 import { isDraft } from './seedance.js';
@@ -73,10 +73,14 @@ export function normalBox(box) {
   return [x, y, w, h].map(n => Math.round(n * 10000) / 10000);
 }
 
-/** Marks and screen strips are saved as repo-relative paths (shown). */
+/** Marks and screen strips are saved as repo-relative paths (shown). Null when it is not in this world (its folder was renamed). */
 export function takeImage(take, name) {
   const dir = resolve(take.files.video, '../../..'); // renders/<film>/take-<n>.mp4
-  return worldFile({ dir }, relative(dir, resolve(ROOT, name)), 'Take image');
+  try {
+    return worldPath({ dir }, resolve(ROOT, name));
+  } catch {
+    return null;
+  }
 }
 
 /**

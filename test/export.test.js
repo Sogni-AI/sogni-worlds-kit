@@ -16,17 +16,16 @@ const out = join('/tmp', 'dist', 'harbour');
 const file = (name, mib) => ({ path: join(out, name), size: mib * MiB });
 
 test('export reads the manifest from the selected build folder', async () => {
-  for (const link of ['build', 'world.json']) {
-    const paths = pathsAt(tempDir('export-manifest'));
-    const other = tempDir('other-build');
-    writeJson(join(other, 'world.json'), {});
-    if (link === 'build') symlinkSync(other, paths.build, 'dir');
-    else {
-      mkdirSync(paths.build);
-      symlinkSync(join(other, 'world.json'), join(paths.build, link));
-    }
-    await assert.rejects(exportWorld({ paths, out: tempDir('site') }), /outside/);
-  }
+  const other = tempDir('other-build');
+  writeJson(join(other, 'world.json'), {});
+  const paths = pathsAt(tempDir('export-manifest'));
+  mkdirSync(paths.build);
+  symlinkSync(join(other, 'world.json'), join(paths.build, 'world.json'));
+  await assert.rejects(exportWorld({ paths, out: tempDir('site') }), /outside/);
+  // build/ kept on another disk is read as usual.
+  const moved = pathsAt(tempDir('export-moved'));
+  symlinkSync(other, moved.build, 'dir');
+  await assert.rejects(exportWorld({ paths: moved, out: tempDir('site') }), /not valid: format/);
 });
 
 test('export names every file a free host would refuse: Cloudflare Pages over 25 MiB, GitHub Pages over 100 MB', () => {

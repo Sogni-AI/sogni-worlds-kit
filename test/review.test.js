@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdirSync, symlinkSync, writeFileSync } from 'node:fs';
+import { mkdirSync, renameSync, symlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { Script } from 'node:vm';
 import { applyMark, applyVerdict, approveBuild, awaitingFilms, currentBuildTakes, startReviewServer } from '../cli/commands/review.js';
@@ -158,6 +158,14 @@ test('review server returns 400 on malformed URI and 404 on escaping or dangling
 
   const valid = await fetch(`${url}/media/stills/a.jpg`);
   assert.equal(valid.status, 200, 'in-world still still serves normally');
+
+  // renders/ kept on another disk plays like any other.
+  const disk = join(outsideDir, 'renders');
+  renameSync(paths.renders, disk);
+  symlinkSync(disk, paths.renders, 'dir');
+  assert.equal((await fetch(`${url}/media/renders/a-loop/take-1.mp4`)).status, 200);
+  symlinkSync(secret, join(disk, 'a-loop', 'take-2.mp4'));
+  assert.equal((await fetch(`${url}/media/renders/a-loop/take-2.mp4`)).status, 404);
 
   const escapedPlan = { title: 'Review test', places: [{ id: 'a', still: 'stills/escaped.jpg', loop: {}, objects: [] }] };
   const markResult = await applyMark(escapedPlan, paths, { still: 'a', box: [0.1, 0.1, 0.2, 0.2], text: 'look here' });

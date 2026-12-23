@@ -1,11 +1,10 @@
 // narrate: each place's lines, spoken, with a time for every subtitle.
 import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync } from 'node:fs';
-import { relative } from 'node:path';
 import { parse } from '../index.js';
 import { log } from '../lib/log.js';
 import { nextStep } from './status.js';
 import { readPlan, revealSpeech } from '../lib/plan.js';
-import { fileName, resolveContainedFile, resolveWorldId, shown, voiceFile, worldPath } from '../lib/paths.js';
+import { resolveWorldId, shown, worldFile, worldPath } from '../lib/paths.js';
 import { readJson, writeJson, sha256, sha256File } from '../lib/files.js';
 import { ffmpeg, probe } from '../lib/media.js';
 import { connect, describeBilling } from '../lib/sogni.js';
@@ -57,10 +56,7 @@ export const ANCHOR_SCRIPT = 'Hello, and welcome. I will be your guide today. We
 export const anchorScript = voice => (typeof voice?.sample === 'string' && voice.sample.trim() ? voice.sample.replace(/\s+/g, ' ').trim() : ANCHOR_SCRIPT);
 
 /** voices/<name>.designed.{wav,json}: the one sample a designed voice is cloned from. */
-export const anchorFiles = (paths, name) => {
-  const base = `voices/${fileName(name)}.designed`;
-  return { wav: voiceFile(paths, `${base}.wav`), json: voiceFile(paths, `${base}.json`) };
-};
+export const anchorFiles = (paths, name) => ({ wav: worldPath(paths, paths.voices, `${name}.designed.wav`), json: worldPath(paths, paths.voices, `${name}.designed.json`) });
 
 /** The anchor sample for a designed voice, if it exists and matches the description. */
 export function designedAnchor(paths, name, voice) {
@@ -75,7 +71,7 @@ export function designedAnchor(paths, name, voice) {
 export async function makeAnchor({ session, paths, name, voice, language }) {
   const files = anchorFiles(paths, name);
   mkdirSync(paths.voices, { recursive: true });
-  const journalPath = voiceFile(paths, `voices/${name}.designed.receipt.json`);
+  const journalPath = worldPath(paths, paths.voices, `${name}.designed.receipt.json`);
   const script = anchorScript(voice);
   // A receipt for another description or another sample is kept aside; receipts from before samples spoke the fixed passage.
   const receipt = existsSync(journalPath) ? readJson(journalPath) : null;
@@ -179,7 +175,7 @@ export function voiceRequest(plan, paths, place, { quote = false } = {}) {
     return { mode: 'designed', lines, reference: anchor.file, request: { ...base, modelId: SPEECH_MODELS.clone, referenceText: anchor.transcript } };
   }
   if (voice.clone) {
-    const file = voiceFile(paths, voice.clone, `voices.${name}.clone`);
+    const file = worldFile(paths, voice.clone, `voices.${name}.clone`);
     if (!existsSync(file)) throw new Error(`${place.id}: the recording ${voice.clone} is missing (put it in ${shown(paths.voices)}/)`);
     if (!voice.transcript) throw new Error(`${place.id}: voice "${name}" needs the transcript of its recording (what it says, word for word)`);
     if (String(voice.transcript).length > SPEECH_LIMITS.transcript) throw new Error(`${place.id}: the transcript is limited to ${SPEECH_LIMITS.transcript} characters`);
@@ -188,15 +184,14 @@ export function voiceRequest(plan, paths, place, { quote = false } = {}) {
   throw new Error(`${place.id}: voice "${name}" needs clone + transcript, design, or studio`);
 }
 
-async function attachRecording(paths, request, reference) {
+/** The recording a voice is cloned from. A conversation takes any length: the speech model trims a long one itself. */
+async function attachRecording(request, reference, { anyLength = false } = {}) {
   if (!reference) return null;
-  const dir = worldPath(paths, paths.voices);
-  const recording = resolveContainedFile(dir, relative(dir, reference));
-  if (!recording.ok || !recording.stat.isFile()) throw new Error('Expected a recording in voices/');
-  const { seconds, audioChannels } = await probe(recording.path);
+  const { seconds, audioChannels } = await probe(reference);
+  if (!audioChannels) throw new Error(`${shown(reference)} is not a sound recording`);
   const [min, max] = SPEECH_LIMITS.referenceSeconds;
-  if (!audioChannels || !(seconds >= min && seconds <= max)) throw new Error(`the recording is ${seconds.toFixed(1)} s; cloning takes ${min}–${max} s of clean speech`);
-  request.referenceAudio = readFileSync(recording.path);
+  if (!anyLength && !(seconds >= min && seconds <= max)) throw new Error(`the recording is ${seconds.toFixed(1)} s; cloning takes ${min}–${max} s of clean speech`);
+  request.referenceAudio = readFileSync(reference);
   return sha256(request.referenceAudio);
 }
 
@@ -205,7 +200,7 @@ export async function narratePlace({ session, plan, paths, place, dir }) {
   if (runs.length > 1) return narrateConversation({ session, plan, paths, place, dir, runs });
   const journalPath = worldPath(paths, dir, `${place.id}.json`);
   const { mode, lines, reference, request } = voiceRequest(plan, paths, place);
-  const referenceSha256 = await attachRecording(paths, request, reference);
+  const referenceSha256 = await attachRecording(request, reference);
   const quote = await speechQuote(session, request).catch(() => null);
   log.step(`${place.id}: ${mode} voice, ${request.positivePrompt.length} characters${quote ? ` · about ${quote}` : ''}`);
   const record = { place: place.id, voice: place.narration.voice ?? null, mode, text: request.positivePrompt, lines,
@@ -292,7 +287,7 @@ async function narrateConversation({ session, plan, paths, place, dir, runs }) {
     const done = existsSync(journalPath) ? readJson(journalPath) : null;
     if (!(done?.status === 'completed' && existsSync(raw) && sha256File(raw) === done.rawSha256)) {
       const { mode, lines, reference, request } = voiceRequest(plan, paths, part);
-      const referenceSha256 = await attachRecording(paths, request, reference);
+      const referenceSha256 = await attachRecording(request, reference, { anyLength: true });
       log.step(`${place.id}, part ${index + 1} of ${runs.length}: ${run.voice}, ${mode} voice, ${request.positivePrompt.length} characters`);
       const { bytes } = await renderAudio({ session, journalPath, request, contentType: 'audio/wav', say: text => log.dim(text),
         record: { place: place.id, part: index + 1, voice: run.voice, mode, text: request.positivePrompt, lines, language: request.language,

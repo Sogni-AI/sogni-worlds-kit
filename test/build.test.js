@@ -17,7 +17,7 @@ import { videoSelectionHash, videoSelectionPrompt } from '../cli/lib/video-selec
 const quiet = { step() {}, ok() {}, warn() {}, info() {}, fail() {}, title() {}, next() {}, dim() {} };
 
 test('build checks the whole output tree before preparing any files', async () => {
-  for (const entry of ['', 'films', 'audio/earlier/track.mp3']) {
+  for (const entry of ['films', 'audio/earlier/track.mp3']) {
     const paths = pathsAt(tempDir('build-folders'));
     const target = join(paths.build, entry);
     const other = tempDir('build-neighbour');
@@ -30,6 +30,22 @@ test('build checks the whole output tree before preparing any files', async () =
     assert.equal(existsSync(join(paths.build, 'stills')), false);
     assert.equal(readFileSync(file, 'utf8'), 'unchanged');
   }
+});
+
+test('build and export work with build/, renders/ and photos/ kept on another disk', async () => {
+  const paths = pathsAt(tempDir('build-disk'), 'disk');
+  const disk = tempDir('other-disk');
+  for (const name of ['build', 'renders', 'photos']) {
+    mkdirSync(join(disk, name));
+    symlinkSync(join(disk, name), paths[name], 'dir');
+  }
+  mkdirSync(paths.stills);
+  await sharp({ create: { width: 192, height: 128, channels: 3, background: '#335577' } }).jpeg().toFile(join(paths.stills, 'a.jpg'));
+  await take(paths, 'a-loop', 1, { kind: 'loop', seconds: 1, source: 'testsrc2=size=SIZE:rate=24', verdict: 'approved' });
+  const plan = { id: 'disk', title: 'Disk', places: [{ id: 'a', title: 'A', still: 'stills/a.jpg', loop: { frames: 124, action: 'x', sound: 'y' }, objects: [] }] };
+  const result = await buildWorld({ paths, plan, say: quiet });
+  assert.deepEqual([...result.issues, ...result.delivery], []);
+  assert.ok(existsSync(join(disk, 'build', 'films', 'a-loop.mp4')));
 });
 
 test('build takes figures and recorded music from this world', async () => {

@@ -2,18 +2,18 @@
 import { randomUUID } from 'node:crypto';
 import { mkdirSync, readdirSync, renameSync, rmdirSync, unlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { worldFile } from './paths.js';
+import { worldPath } from './paths.js';
 import { isAlive } from './renderlock.js';
 
 const held = new Set();
 const pause = new Int32Array(new SharedArrayBuffer(4));
 
 export function spendingTransaction(dir, operation) {
-  const folder = worldFile({ dir }, 'spending');
+  const folder = worldPath({ dir }, dir, 'spending');
   if (held.has(folder)) return operation();
   mkdirSync(folder, { recursive: true });
   const name = `owner-${process.pid}-${randomUUID()}`;
-  const pending = join(folder, `.${name}`), lock = worldFile({ dir }, 'spending/.ledger.lock');
+  const pending = join(folder, `.${name}`), lock = worldPath({ dir }, dir, 'spending', '.ledger.lock');
   mkdirSync(pending);
   // Publishing a filled directory avoids a lock with no owner during acquisition.
   writeFileSync(join(pending, name), '', { flag: 'wx', mode: 0o600 });

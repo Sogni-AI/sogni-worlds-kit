@@ -1,9 +1,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { buildFile, isInsideWorld, resolveContainedFile, worldFile } from '../cli/lib/paths.js';
+import { buildFile, isInsideWorld, resolveContainedFile, worldFile, worldPath } from '../cli/lib/paths.js';
 import { selectionResult } from '../cli/agent/point.js';
 import { deliveryIssues } from '../cli/lib/delivery.js';
 import { previewLoop } from '../cli/lib/preview.js';
@@ -59,6 +59,28 @@ test('the player reads linked files within build and leaves source photos in the
   assert.throws(() => buildFile(paths, 'source.jpg'), /outside/);
 });
 
+test('folders of the world can be kept on another disk, and their files stay in them', t => {
+  const { worldDir, outsideDir, secret } = makeTempPair(t);
+  const paths = { id: 'demo', dir: worldDir, renders: join(worldDir, 'renders'), build: join(worldDir, 'build') };
+  const disk = join(outsideDir, 'renders');
+  mkdirSync(join(disk, 'a-loop'), { recursive: true });
+  writeFileSync(join(disk, 'a-loop', 'take-1.mp4'), 'film');
+  symlinkSync(disk, paths.renders, 'dir');
+  assert.equal(worldPath(paths, paths.renders), paths.renders);
+  assert.equal(worldPath(paths, paths.renders, 'a-loop', 'take-1.mp4'), join(paths.renders, 'a-loop', 'take-1.mp4'));
+  assert.equal(worldPath(paths, paths.renders, 'b-loop', 'take-1.mp4'), join(paths.renders, 'b-loop', 'take-1.mp4'));
+  symlinkSync(secret, join(disk, 'a-loop', 'take-2.mp4'));
+  assert.throws(() => worldPath(paths, paths.renders, 'a-loop', 'take-2.mp4'), /take-2\.mp4" leads outside its folder/);
+  // One film's folder can be on yet another disk.
+  mkdirSync(join(outsideDir, 'more'));
+  symlinkSync(join(outsideDir, 'more'), join(disk, 'c-loop'), 'dir');
+  assert.equal(worldPath(paths, paths.renders, 'c-loop', 'take-1.mp4'), join(paths.renders, 'c-loop', 'take-1.mp4'));
+  assert.throws(() => worldPath(paths, join(worldDir, '..'), 'other.json'), /outside/);
+  // The disk is not connected: the files are missing, as for a folder that is not there yet.
+  symlinkSync(join(outsideDir, 'not-connected'), paths.build, 'dir');
+  assert.equal(existsSync(buildFile(paths, 'world.json')), false);
+});
+
 test('selection previews and marked frames are read from the same world', t => {
   const { worldDir, outsideDir, validStill } = makeTempPair(t);
   const paths = { dir: worldDir, selections: join(worldDir, 'selections') };
@@ -69,7 +91,7 @@ test('selection previews and marked frames are read from the same world', t => {
   symlinkSync(outside, preview);
   assert.throws(() => selectionResult(paths, 'a-b'), /outside/);
   const take = { files: { video: join(worldDir, 'renders', 'a-b', 'take-1.mp4') }, notes: [{ box: [0, 0, 1, 1], image: outside }] };
-  assert.throws(() => personsMarks(take), /outside/);
+  assert.equal(personsMarks(take)[0].image, null, 'a picture from another folder is left out, as after a rename');
   take.notes[0].image = validStill;
   assert.equal(personsMarks(take)[0].image, validStill);
 });

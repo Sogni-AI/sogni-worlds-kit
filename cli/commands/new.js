@@ -18,7 +18,7 @@ export async function run(argv) {
   for (const dir of [paths.photos, paths.voices, paths.music, paths.keyframes]) mkdirSync(worldPath(paths, dir), { recursive: true });
   const title = values.title ?? id.split('-').map(word => word[0].toUpperCase() + word.slice(1)).join(' ');
   const template = readFileSync(join(ROOT, 'templates', 'world.yaml'), 'utf8');
-  writeFileSync(paths.plan, template.replace('__ID__', id).replace('__TITLE__', JSON.stringify(title)));
+  writeFileSync(paths.plan, template.replace('__ID__', id).replace('__TITLE__', JSON.stringify(title)), { flag: 'wx' });
 
   log.ok(`Created ${shown(paths.dir)}/`);
   log.info(`world.yaml   the plan (your agent fills it in)`);

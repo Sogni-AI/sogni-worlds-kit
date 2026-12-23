@@ -15,7 +15,8 @@
 //   figures/<place>-<object>.png          the plate cut out on transparency: the icon
 //   figures/<place>-<object>.glb          the mesh
 //   figures/<place>-<object>.json         receipt: inputs, jobs, mesh stats (written before anything is paid for)
-import { worldFile, worldPath } from './paths.js';
+import { join } from 'node:path';
+import { worldPath } from './paths.js';
 import sharp from 'sharp';
 import { RefusedError, watchRefusals } from './sogni.js';
 import { edit, editEstimate, editModel } from './paint.js';
@@ -47,7 +48,7 @@ export const PLATE = 1024;
 const MAX_SIDE = 1024;
 
 export const figureFiles = (paths, key) => {
-  const dir = worldFile(paths, 'figures');
+  const dir = worldPath(paths, join(paths.dir, 'figures'));
   const file = ext => worldPath(paths, dir, `${key}.${ext}`);
   return { dir, context: file('context.png'), plate: file('plate.png'), matte: file('matte.png'),
     cutout: file('png'), glb: file('glb'), receipt: file('json') };

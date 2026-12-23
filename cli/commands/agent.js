@@ -14,7 +14,7 @@ import { filmState, listTakes, personsMarks, readNotes, readVerdicts, addNote, r
 import { connect, describeBilling } from '../lib/sogni.js';
 import { Llm, MODELS } from '../lib/llm.js';
 import { log, usd } from '../lib/log.js';
-import { confirm, interview, loadBriefFile, missingAnswers, placePhotos, readBrief, savedInput, writeBrief } from '../agent/brief.js';
+import { answeredHere, confirm, interview, loadBriefFile, missingAnswers, placePhotos, readBrief, rememberAnswers, writeBrief } from '../agent/brief.js';
 import { writeBible, paintPlaces } from '../agent/concept.js';
 import { lookAt, revisePlace, writePlace, writeWorld } from '../agent/write.js';
 import { critiqueStory, storyWords } from '../agent/story.js';
@@ -59,12 +59,11 @@ export async function run(argv) {
   if (!id) throw new Error(`Name the world: ${usage.split('\n')[0]}`);
   if (!/^[a-z0-9][a-z0-9-]*$/.test(id)) throw new Error('A world id uses lower-case letters, digits and dashes, e.g. "my-trip"');
   const paths = worldPaths(id);
-  const stateFile = worldFile(paths, 'agent/state.json');
-  const logFile = worldFile(paths, 'agent/llm.jsonl');
+  const stateFile = worldPath(paths, paths.dir, 'agent', 'state.json');
+  const logFile = worldPath(paths, paths.dir, 'agent', 'llm.jsonl');
 
   // 1. The brief: the person's answers, asked once and kept.
-  const saved = readBrief(paths);
-  let brief = { ...saved, ...supplied };
+  let brief = { ...(readBrief(paths) ?? {}), ...supplied };
   if (missingAnswers(brief).length) {
     if (!process.stdin.isTTY) throw new Error(`The brief is missing: ${missingAnswers(brief).map(([k]) => k).join(', ')}. Pass --brief <file> or run this in a terminal`);
     log.title('A few questions first (only you can answer these)');
@@ -75,6 +74,7 @@ export async function run(argv) {
     await create([id, '--title', brief.title ?? id.split('-').map(w => w[0].toUpperCase() + w.slice(1)).join(' ')]);
   }
   writeBrief(paths, brief);
+  if (supplied.approvals) rememberAnswers(paths, supplied.approvals);
   const state = readJson(stateFile, {});
   const save = () => writeJson(stateFile, state);
 
@@ -89,11 +89,9 @@ export async function run(argv) {
 
     // 2. Pictures: the person's photos in story order, or painted places.
     if (brief.photos?.length) {
-      placePhotos(paths, brief, { supplied: brief.photos !== saved?.photos });
+      placePhotos(paths, brief);
     } else if (brief.paint) {
-      const references = (brief.paint.references ?? []).map(ref => ({
-        ...ref, file: supplied.paint ? ref.file : savedInput(paths, ref.file),
-      }));
+      const references = (brief.paint.references ?? []).map(ref => ({ ...ref, file: ref.file }));
       if (!state.bible) {
         log.step('Planning the world from your concept');
         const { imagePart } = await import('../lib/llm.js');
@@ -317,6 +315,9 @@ export async function run(argv) {
     const { run: quote } = await import('./quote.js');
     await quote([id]);
     if (!await confirm(brief, 'spend', 'Render the films for the price above?')) return 0;
+    // A saved yes from another person or an earlier version keeps render's Spark limit on.
+    const limited = brief.approvals?.spend !== undefined && !answeredHere(paths, brief.approvals);
+    if (limited) log.info(`Using the answers saved in this world: each render may spend up to SOGNI_MAX_SPARK (${process.env.SOGNI_MAX_SPARK || 2000}) Spark. For more, pass your answers with --brief`);
     const skipCanary = brief.approvals?.canary === 'skip';
     const { run: render } = await import('./render.js');
     const { run: screen } = await import('./screen.js');
@@ -346,7 +347,7 @@ export async function run(argv) {
       const todo = [...status.byState.unrendered, ...status.byState.failed, ...status.byState.rejected, ...status.byState.rendering, ...status.byState.finalize].filter(given);
       if (todo.length) {
         log.title(`Rendering ${canaryOpen ? 'the canary' : `${todo.length} film${todo.length === 1 ? '' : 's'}`} (round ${round})`);
-        await render([id, ...(canaryOpen ? ['--canary'] : [...(skipCanary ? ['--skip-canary'] : []), ...todo.flatMap(f => ['--only', f])]), '--yes']);
+        await render([id, ...(canaryOpen ? ['--canary'] : [...(skipCanary ? ['--skip-canary'] : []), ...todo.flatMap(f => ['--only', f])]), ...(limited ? [] : ['--yes'])]);
       }
       await screen([id]);
       ({ plan } = readPlan(id));

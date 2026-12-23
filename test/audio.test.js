@@ -80,7 +80,7 @@ test('a designed voice is designed on its own sample; a voice without one keeps 
   assert.equal(voiceRequest({ voices: { keeper: { design, sample } } }, paths, place).request.referenceText, sample, 'every line is cloned from the in-character recording');
 });
 
-test('solo, conversation and quote use recordings and descriptions in voices', async () => {
+test('solo, conversation and quote use recordings from this world', async () => {
   const paths = pathsAt(tempDir('voice-folder'));
   const other = tempDir('voice-source');
   mkdirSync(paths.voices);
@@ -98,25 +98,40 @@ test('solo, conversation and quote use recordings and descriptions in voices', a
   place.narration.lines.push({ voice: 'second', text: 'Here?' });
   await assert.rejects(narratePlace({ paths, plan, place, dir }), /outside/);
 
-  const alternate = anchorFiles(paths, 'alternate');
-  writeFileSync(alternate.wav, 'sample');
-  writeFileSync(join(paths.dir, 'sample.json'), meta);
-  symlinkSync(join(paths.dir, 'sample.json'), alternate.json);
-  place.narration.voice = 'alternate';
-  plan.voices.alternate = voice;
-  assert.throws(() => voiceRequest(plan, paths, place), /voices/);
-  const clone = { clone: 'voices/alias.wav', transcript: 'This way.' };
+  // A recording may sit anywhere in the world's folder.
+  const recordings = join(paths.dir, 'recordings');
+  mkdirSync(recordings);
+  await ffmpeg(['-f', 'lavfi', '-i', 'sine=f=440', '-t', '1', join(recordings, 'me.wav')]);
+  symlinkSync(join(recordings, 'me.wav'), join(paths.voices, 'alias.wav'));
+  const clone = { clone: 'recordings/me.wav', transcript: 'This way.' };
   plan.voices.alternate = clone;
-  symlinkSync(alternate.wav, join(paths.voices, 'alias.wav'));
-  assert.equal(voiceRequest(plan, paths, place).mode, 'clone');
-  await ffmpeg(['-f', 'lavfi', '-i', 'sine=f=440', '-t', '1', alternate.wav]);
-  await assert.rejects(narratePlace({ paths, plan, place, dir }), /cloning takes/);
-  writeFileSync(join(paths.dir, 'another.wav'), 'sample');
-  symlinkSync(join(paths.dir, 'another.wav'), join(paths.voices, 'other.wav'));
-  for (const file of ['another.wav', 'voices/other.wav', 'voices/guide.designed.wav']) {
+  place.narration.voice = 'alternate';
+  for (const file of ['recordings/me.wav', 'voices/alias.wav']) {
     clone.clone = file;
-    assert.throws(() => voiceRequest(plan, paths, place), /outside/);
+    assert.equal(voiceRequest(plan, paths, place).mode, 'clone');
   }
+  clone.clone = 'voices/guide.designed.wav';
+  assert.throws(() => voiceRequest(plan, paths, place), /outside/);
+});
+
+test('one voice needs a 3 to 30 second recording; a conversation takes any length of sound', async () => {
+  const paths = pathsAt(tempDir('voice-length'));
+  const dir = join(paths.audio, 'narration');
+  mkdirSync(paths.voices, { recursive: true });
+  const file = join(paths.voices, 'me.wav');
+  await ffmpeg(['-f', 'lavfi', '-i', 'sine=f=440', '-t', '1', file]);
+  const plan = { voices: { me: { clone: 'voices/me.wav', transcript: 'Yes.' }, second: { studio: 'serena' } } };
+  const place = { id: 'road', narration: { voice: 'me', lines: ['This way.'] } };
+  const sent = [];
+  const session = { username: 'you', billing: { mode: 'tokens', tokenType: 'spark' }, client: { projects: { create: async request => { sent.push(request); throw new Error('stop here'); } } } };
+  await assert.rejects(narratePlace({ session, paths, plan, place, dir }), /cloning takes/);
+  assert.equal(sent.length, 0);
+  place.narration.lines.push({ voice: 'second', text: 'Here?' });
+  await assert.rejects(narratePlace({ session, paths, plan, place, dir }), /stop here/);
+  assert.ok(sent[0].referenceAudio.length > 0);
+  writeFileSync(file, 'notes, not sound');
+  await assert.rejects(narratePlace({ session, paths, plan, place: { ...place, id: 'gate' }, dir }));
+  assert.equal(sent.length, 1);
 });
 
 test('speechEstimate uses client.projects.estimateAudioCost with billable characters, fast network, and billingMode', async () => {

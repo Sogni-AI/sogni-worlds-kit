@@ -91,15 +91,11 @@ approvals:                   # your standing answers, so it can go on without as
 node world agent my-trip --brief my-trip.yaml
 ```
 
-Pass `--brief` each time you want to use its standing answers, including when
-resuming. The agent remembers the story in the world folder. On its own, that
-folder gives no approvals. In a terminal the agent asks you to confirm the plan
-and then the price before rendering. Without a terminal it stops at the first
-unanswered question and tells you which answer to supply. The usual canary
-review applies unless your current brief says `canary: skip`.
-
-The agent reuses photos already copied into the world. To import more photos
-or use reference pictures stored outside the world, pass their brief again.
+The agent keeps your answers in the world's `brief.yaml`, so you can run
+`node world agent my-trip` again without `--brief` and it goes on as before.
+Answers in that file that another person gave, or that an earlier version of the
+kit saved, also apply, but each render then stays under `SOGNI_MAX_SPARK`
+([costs-and-plans.md](costs-and-plans.md)) until you pass your own with `--brief`.
 
 `review: drafts` builds the world from the newest take of each film that nobody
 rejected, marked **Draft** in the player, so you can play it before you judge

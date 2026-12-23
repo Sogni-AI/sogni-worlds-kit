@@ -1,12 +1,12 @@
 // build: assemble the finished world from what you approved.
-import { existsSync, lstatSync, mkdirSync, readdirSync } from 'node:fs';
+import { existsSync, lstatSync, mkdirSync, readdirSync, statSync } from 'node:fs';
 import { dirname, extname, join, relative } from 'node:path';
 import sharp from 'sharp';
 import { parse } from '../index.js';
 import { log } from '../lib/log.js';
 import { nextStep } from './status.js';
 import { readPlan, filmsOf, nextPlaceId } from '../lib/plan.js';
-import { resolveWorldId, shown, filmId, loopId, backId, fileName, resolveContainedFile, worldFile, worldPath } from '../lib/paths.js';
+import { resolveWorldId, shown, filmId, loopId, backId, fileName, worldFile, worldPath } from '../lib/paths.js';
 import { copyInto, readJson, writeJson, sha256File } from '../lib/files.js';
 import { listTakes, approvedTake, filmState, readVerdicts, readNotes } from '../lib/takes.js';
 import { canvasByName, delivered } from '../lib/h3.js';
@@ -64,12 +64,14 @@ export async function run(argv) {
   return result.issues.length || result.delivery.length ? 1 : 0;
 }
 
-// Check even the cached files before cleaning partials or starting an encoder.
-function checkBuildTree(path) {
-  const entry = lstatSync(path, { throwIfNoEntry: false });
-  if (!entry) return;
-  if (entry.isSymbolicLink()) throw new Error(`Use a regular folder or file in build/ instead of a link: ${shown(path)}`);
-  if (entry.isDirectory()) for (const name of readdirSync(path)) checkBuildTree(join(path, name));
+// Check even the cached files before cleaning partials or starting an encoder. build/ itself may be on another disk.
+function checkBuildTree(folder) {
+  if (!existsSync(folder)) return;
+  for (const name of readdirSync(folder)) {
+    const path = join(folder, name), entry = lstatSync(path);
+    if (entry.isSymbolicLink()) throw new Error(`Use a regular folder or file in build/ instead of a link: ${shown(path)}`);
+    if (entry.isDirectory()) checkBuildTree(path);
+  }
 }
 
 /** A completed audio receipt names a file beside it. */
@@ -86,10 +88,10 @@ function recordedAudio(paths, receiptPath, receipt) {
 export async function buildWorld({ paths, plan, force = false, drafts = false, say = log }) {
   const out = worldPath(paths, paths.build);
   checkBuildTree(out);
+  // Every source here was resolved by worldPath or worldFile.
   const copyAsset = (source, target) => {
-    const file = resolveContainedFile(paths.dir, relative(paths.dir, source));
-    if (!file.ok || !file.stat.isFile()) throw new Error(`Expected a file in this world: ${shown(source)}`);
-    copyInto(out, file.path, target);
+    if (!statSync(source).isFile()) throw new Error(`Expected a file in this world: ${shown(source)}`);
+    copyInto(out, source, target);
   };
   for (const place of plan.places) {
     fileName(place.id);

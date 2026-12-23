@@ -1,10 +1,10 @@
 // export: a folder you can put on any static host.
-import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { join, relative, resolve, sep } from 'node:path';
 import { parse } from '../index.js';
 import { log } from '../lib/log.js';
 import { gather, nextStep } from './status.js';
-import { ROOT, buildFile, isInsideWorld, resolveContainedFile, resolveWorldId, worldPaths, shown } from '../lib/paths.js';
+import { ROOT, buildFile, resolveContainedFile, resolveWorldId, worldPaths, shown } from '../lib/paths.js';
 import { copyInto, readJson } from '../lib/files.js';
 import { validateWorld, mediaRefs, isRemote } from '../lib/worldjson.js';
 import { deliveryIssues, strayPngs, SOCIAL, DELIVERY_FIX } from '../lib/delivery.js';
@@ -214,13 +214,9 @@ export async function exportWorld({ paths, out, url = null }) {
  * nothing else: under dist/, or a folder that is empty or a previous export.
  */
 function assertSafeOut(out) {
-  if (lstatSync(out, { throwIfNoEntry: false })?.isSymbolicLink()) throw new Error('Choose a regular folder for --out');
   if (ROOT === out || ROOT.startsWith(out + sep)) throw new Error(`--out ${out} would empty this repository; choose a folder of its own`);
   if (out.startsWith(ROOT + sep)) {
-    const dist = join(ROOT, 'dist');
-    if (!out.startsWith(dist + sep) || lstatSync(dist, { throwIfNoEntry: false })?.isSymbolicLink() || !isInsideWorld(dist, relative(dist, out))) {
-      throw new Error('Inside this repository, export under dist/ (the default is dist/<world>)');
-    }
+    if (!out.startsWith(join(ROOT, 'dist') + sep)) throw new Error('Inside this repository, export under dist/ (the default is dist/<world>)');
     return;
   }
   if (existsSync(out) && readdirSync(out).length && !(existsSync(join(out, 'world.json')) && existsSync(join(out, 'index.html')))) {
