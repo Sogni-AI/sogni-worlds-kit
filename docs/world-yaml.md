@@ -170,7 +170,8 @@ music:
 ```
 
 Clone only a voice that is yours or that you have permission to use. A cloned
-voice needs the exact transcript of its recording.
+voice needs the exact transcript of its recording. Keep recordings in the
+world's `voices/` folder. A linked recording must also point inside `voices/`.
 
 A designed voice is made once and then kept: `narrate` designs it speaking its
 `sample` (`voices/<name>.designed.wav`) and clones that recording for every place,

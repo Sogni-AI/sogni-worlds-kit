@@ -118,6 +118,15 @@ export function worldPath(paths, dir, ...names) {
   return worldFile(paths, join(relative(paths.dir, dir), ...names.map(fileName)));
 }
 
+/** Recordings, samples and their descriptions belong together in voices/. */
+export function voiceFile(paths, name, what = 'Voice file') {
+  const dir = worldFile(paths, 'voices');
+  const path = worldFile(paths, name, what);
+  const file = locate(dir, relative(dir, path));
+  if (!file) throw new Error(`${what} "${name}" is outside voices/. Put the recording in voices/.`);
+  return file.target;
+}
+
 /** Only the build folder and its own files go to the player. */
 export function buildFile(paths, name) {
   const dir = worldPath(paths, paths.build);
