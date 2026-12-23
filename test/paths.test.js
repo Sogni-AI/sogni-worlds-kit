@@ -38,6 +38,15 @@ test('isInsideWorld and worldFile admit real in-world files and reject traversal
   assert.throws(() => worldFile(paths, '../outside/credentials', 'still'), /outside worlds\/demo\//);
 });
 
+test('new paths use the same folder rules across platforms and through missing parents', t => {
+  const { worldDir, outsideDir } = makeTempPair(t);
+  symlinkSync(join(outsideDir, 'later'), join(worldDir, 'later'), 'dir');
+  for (const file of ['later/sub/file.jpg', 'C:\\Pictures\\photo.jpg', 'C:photo.jpg', '..\\photo.jpg', '\\\\share\\photos\\file.jpg']) {
+    assert.equal(isInsideWorld(worldDir, file), false, file);
+  }
+  assert.equal(isInsideWorld(worldDir, 'stills/new/place.jpg'), true);
+});
+
 test('isInsideWorld and worldFile reject a file symlink pointing outside the world', (t) => {
   const { worldDir, secret } = makeTempPair(t);
   const paths = { id: 'demo', dir: worldDir };

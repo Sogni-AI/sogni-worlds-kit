@@ -7,7 +7,7 @@
 // each flag names the frame to inspect.
 import { spawn } from 'node:child_process';
 import { mkdirSync } from 'node:fs';
-import { join } from 'node:path';
+import { worldFile } from './paths.js';
 import sharp from 'sharp';
 import { FFMPEG, run, probe } from './media.js';
 import { FPS, ON_ONE_STILL } from './h3.js';
@@ -686,7 +686,7 @@ export async function screenTake({ video, journal, fromStill, toStill, sheetPath
     const wanted = [...new Set(flags.filter(f => Number.isInteger(f.frame)).map(f => f.frame))].slice(0, 12);
     if (wanted.length) mkdirSync(framesDir, { recursive: true });
     for (const frame of wanted) {
-      const path = join(framesDir, `frame-${String(frame).padStart(4, '0')}.jpg`);
+      const path = worldFile({ dir: framesDir }, `frame-${String(frame).padStart(4, '0')}.jpg`);
       await sharp(await frameImage(video, frame)).jpeg({ quality: 92 }).toFile(path);
       flaggedFrames.push(path);
     }

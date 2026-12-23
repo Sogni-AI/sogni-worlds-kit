@@ -16,6 +16,22 @@ import { videoSelectionHash, videoSelectionPrompt } from '../cli/lib/video-selec
 
 const quiet = { step() {}, ok() {}, warn() {}, info() {}, fail() {}, title() {}, next() {}, dim() {} };
 
+test('build checks the whole output tree before preparing any files', async () => {
+  for (const entry of ['', 'films', 'audio/earlier/track.mp3']) {
+    const paths = pathsAt(tempDir('build-folders'));
+    const target = join(paths.build, entry);
+    const other = tempDir('build-neighbour');
+    const file = join(other, 'track.mp3');
+    writeFileSync(file, 'unchanged');
+    mkdirSync(join(target, '..'), { recursive: true });
+    symlinkSync(entry.endsWith('.mp3') ? file : other, target, entry.endsWith('.mp3') ? 'file' : 'dir');
+    const plan = { places: [{ id: 'a', objects: [] }] };
+    await assert.rejects(buildWorld({ paths, plan, say: quiet }), /link.*build|build.*link|outside worlds/i);
+    assert.equal(existsSync(join(paths.build, 'stills')), false);
+    assert.equal(readFileSync(file, 'utf8'), 'unchanged');
+  }
+});
+
 async function take(paths, film, number, { kind, seconds, source, verdict, tone }) {
   const video = join(paths.renders, film, `take-${number}.mp4`);
   // Verdicts are keyed by SHA-256: give every synthetic take its own bytes.

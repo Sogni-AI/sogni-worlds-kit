@@ -5,9 +5,8 @@
 // retakes, and stops where the person's judgement is needed.
 import { existsSync, readFileSync } from 'node:fs';
 import { spawn } from 'node:child_process';
-import { join } from 'node:path';
 import { parse } from '../index.js';
-import { shown, worldPaths, filmId, loopId, worldFile } from '../lib/paths.js';
+import { shown, worldPaths, filmId, loopId, worldFile, worldPath } from '../lib/paths.js';
 import { endsSeen, filmsOf, readPlan, writePlan } from '../lib/plan.js';
 import { lintPlan, lintViews } from '../lib/lint.js';
 import { readJson, writeJson } from '../lib/files.js';
@@ -15,7 +14,7 @@ import { filmState, listTakes, personsMarks, readNotes, readVerdicts, addNote, r
 import { connect, describeBilling } from '../lib/sogni.js';
 import { Llm, MODELS } from '../lib/llm.js';
 import { log, usd } from '../lib/log.js';
-import { confirm, interview, loadBriefFile, missingAnswers, placePhotos, readBrief, writeBrief } from '../agent/brief.js';
+import { confirm, interview, loadBriefFile, missingAnswers, placePhotos, readBrief, savedInput, writeBrief } from '../agent/brief.js';
 import { writeBible, paintPlaces } from '../agent/concept.js';
 import { lookAt, revisePlace, writePlace, writeWorld } from '../agent/write.js';
 import { critiqueStory, storyWords } from '../agent/story.js';
@@ -55,15 +54,17 @@ export async function run(argv) {
   const { values, world } = parse(argv, { brief: { type: 'string' }, until: { type: 'string', default: 'review' }, retakes: { type: 'string', default: '2' },
     'review-port': { type: 'string', default: '4700' }, 'no-open': { type: 'boolean', default: false } });
   if (!STAGES.includes(values.until)) throw new Error(`--until is one of ${STAGES.join(', ')}`);
-  let brief = values.brief ? loadBriefFile(values.brief) : null;
-  const id = world ?? brief?.id;
+  const supplied = values.brief ? loadBriefFile(values.brief) : {};
+  const id = world ?? supplied.id;
   if (!id) throw new Error(`Name the world: ${usage.split('\n')[0]}`);
   if (!/^[a-z0-9][a-z0-9-]*$/.test(id)) throw new Error('A world id uses lower-case letters, digits and dashes, e.g. "my-trip"');
   const paths = worldPaths(id);
-  const stateFile = join(paths.dir, 'agent', 'state.json');
+  const stateFile = worldFile(paths, 'agent/state.json');
+  const logFile = worldFile(paths, 'agent/llm.jsonl');
 
   // 1. The brief: the person's answers, asked once and kept.
-  brief = { ...(readBrief(paths) ?? {}), ...(brief ?? {}) };
+  const saved = readBrief(paths);
+  let brief = { ...saved, ...supplied };
   if (missingAnswers(brief).length) {
     if (!process.stdin.isTTY) throw new Error(`The brief is missing: ${missingAnswers(brief).map(([k]) => k).join(', ')}. Pass --brief <file> or run this in a terminal`);
     log.title('A few questions first (only you can answer these)');
@@ -78,19 +79,21 @@ export async function run(argv) {
   const save = () => writeJson(stateFile, state);
 
   const session = await connect({ worldDir: paths.dir, appId: `sogni-worlds-agent-${id}` });
-  const llm = new Llm({ client: session.client, billing: session.billing, logFile: join(paths.dir, 'agent', 'llm.jsonl'), concurrency: Number(process.env.SOGNI_AGENT_CONCURRENCY || (session.tier === 'unlimited_pro' ? 4 : 2)) });
+  const llm = new Llm({ client: session.client, billing: session.billing, logFile, concurrency: Number(process.env.SOGNI_AGENT_CONCURRENCY || (session.tier === 'unlimited_pro' ? 4 : 2)) });
   const mature = Boolean(brief.paint?.mature || brief.mature);
   let closed = false;
   try {
     log.title(`Building "${id}" with Sogni's LLMs`);
     log.step(`Signed in as ${session.username}. Billing: ${describeBilling(session.billing)}`);
-    log.dim(`Writer and judge: ${MODELS.writer}. Pointer: ${MODELS.pointer}. Every call is logged in ${shown(join(paths.dir, 'agent', 'llm.jsonl'))}`);
+    log.dim(`Writer and judge: ${MODELS.writer}. Pointer: ${MODELS.pointer}. Every call is logged in ${shown(logFile)}`);
 
     // 2. Pictures: the person's photos in story order, or painted places.
     if (brief.photos?.length) {
-      placePhotos(paths, brief);
+      placePhotos(paths, brief, { supplied: brief.photos !== saved?.photos });
     } else if (brief.paint) {
-      const references = (brief.paint.references ?? []).map(ref => ({ ...ref, file: ref.file }));
+      const references = (brief.paint.references ?? []).map(ref => ({
+        ...ref, file: supplied.paint ? ref.file : savedInput(paths, ref.file),
+      }));
       if (!state.bible) {
         log.step('Planning the world from your concept');
         const { imagePart } = await import('../lib/llm.js');
@@ -232,7 +235,7 @@ export async function run(argv) {
       }
       state.story = { ...critique, words: storyWords(plan), revised };
       save();
-      writeJson(join(paths.review, 'story.json'), { at: new Date().toISOString(), model: MODELS.writer, ...state.story });
+      writeJson(worldPath(paths, paths.review, 'story.json'), { at: new Date().toISOString(), model: MODELS.writer, ...state.story });
       (critique.verdict === 'strong' ? log.ok : log.warn)(`The story: ${critique.verdict}. ${critique.summary}`);
       if (revised.length) log.dim(`Rewrote ${revised.join(', ')} for the editor's findings.`);
       for (const f of fixes.filter(f => !context.places.some(place => revised.includes(place.id) && of(place).has(f.where)))) log.warn(`${f.where}: ${f.problem} Fix: ${f.fix}`);
@@ -374,7 +377,7 @@ export async function run(argv) {
     // The credit says which models made the world. One the person wrote themselves is kept.
     ({ doc, plan } = readPlan(id));
     if (!plan.credit || plan.credit === state.credit) {
-      state.credit = worldCredit({ logFile: join(paths.dir, 'agent', 'llm.jsonl'), plan, paths, painted: Boolean(brief.paint) });
+      state.credit = worldCredit({ logFile, plan, paths, painted: Boolean(brief.paint) });
       doc.set('credit', state.credit);
       writePlan(id, doc);
       save();
@@ -418,7 +421,7 @@ async function judgeNewTakes({ llm, plan, paths, state, mature }) {
     const from = plan.places.find(p => p.id === film.from);
     // A film back is the visitor's "done", not a click: nothing clicked has to lead it.
     const object = film.object && film.kind !== 'back' ? from.objects.find(o => o.id === film.object) : null;
-    const result = await judgeTake(llm, { take, film, object, ...endsSeen(plan, film), cacheDir: join(paths.cache, 'judge'), mature });
+    const result = await judgeTake(llm, { take, film, object, ...endsSeen(plan, film), cacheDir: worldPath(paths, paths.cache, 'judge'), mature });
     if (object && result.clickedThingLeads === false && result.verdict !== 'reject') {
       result.verdict = 'reject';
       result.defects = [...result.defects, { what: `the film ignores what was clicked ("${object.label}")`, when: 'throughout', cause: 'the route does not start with the clicked thing' }];
@@ -514,7 +517,7 @@ export function worldCredit({ logFile, plan, paths, painted }) {
   if (painted) media.push('pictures by Krea 2');
   media.push('films by MiniMax H3');
   if (plan.places.some(p => p.narration?.lines?.length)) media.push('voices by Qwen3-TTS');
-  const music = readJson(join(paths.audio, 'music', 'music.json'), null);
+  const music = readJson(worldPath(paths, paths.audio, 'music', 'music.json'), null);
   if (plan.music?.prompt && music?.status === 'completed') media.push(`music by ${/minimax_music3/.test(music.model ?? music.request?.model ?? '') ? 'MiniMax Music 3' : /ace_step/.test(music.model ?? music.request?.model ?? '') ? 'ACE-Step 1.5' : 'Sogni'}`);
   if (plan.places.some(p => p.objects.some(o => wantsFigure(o) && existsSync(figureFiles(paths, `${p.id}-${o.id}`).glb)))) media.push('figures by Pixal3D');
   const agent = parts.length ? `Planned by Sogni's own LLMs with the Sogni Worlds Kit agent: ${parts.join('; ')}.` : 'Made with the Sogni Worlds Kit.';

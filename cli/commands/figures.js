@@ -1,10 +1,9 @@
 // figures: stand every collectible up in 3D (BiRefNet cut-out, Pixal3D mesh).
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
 import { parse } from '../index.js';
 import { log } from '../lib/log.js';
 import { readPlan } from '../lib/plan.js';
-import { resolveWorldId, shown, filmId, worldFile } from '../lib/paths.js';
+import { resolveWorldId, shown, filmId, worldFile, worldPath } from '../lib/paths.js';
 import { readJson, writeJson, sha256 } from '../lib/files.js';
 import { connect } from '../lib/sogni.js';
 import { cutoutOf, figureFiles, figureModels, FIGURE_MODELS, FIGURE_QUALITY, headNoun, matteJob, meshJob, plateContext, plateJob, platePrompt } from '../lib/figures.js';
@@ -52,7 +51,7 @@ export async function run(argv) {
     const files = figureFiles(paths, key);
     const done = readJson(files.receipt, null)?.status;
     if (!values.force && ((done === 'completed' && existsSync(files.glb)) || (values.cutouts && done === 'cut'))) continue;
-    const mask = join(paths.selections, `${key}.png`);
+    const mask = worldPath(paths, paths.selections, `${key}.png`);
     if (!existsSync(mask)) { log.warn(`${key}: no outline yet; run node world select ${id} --only ${key}`); continue; }
     todo.push({ place, object, key, files, mask });
   }

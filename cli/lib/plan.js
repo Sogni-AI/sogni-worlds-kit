@@ -41,7 +41,7 @@ export function readPlan(id) {
 export function writePlan(id, doc) {
   const { plan } = worldPaths(id);
   const tmp = `${plan}.${process.pid}.tmp`;
-  writeFileSync(tmp, doc.toString({ lineWidth: 0 }));
+  writeFileSync(tmp, doc.toString({ lineWidth: 0 }), { flag: 'wx' });
   renameSync(tmp, plan);
 }
 

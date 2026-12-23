@@ -2,11 +2,11 @@
 import { createReadStream, existsSync, mkdirSync, statSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { randomBytes } from 'node:crypto';
-import { extname, join, relative, resolve, sep } from 'node:path';
+import { extname, relative, resolve, sep } from 'node:path';
 import { parse } from '../index.js';
 import { log } from '../lib/log.js';
 import { endPictures, filmsOf, pictureById, placeById, readPlan } from '../lib/plan.js';
-import { isInsideWorld, resolveContainedFile, resolveWorldId, shown, worldFile } from '../lib/paths.js';
+import { isInsideWorld, resolveContainedFile, resolveWorldId, shown, worldFile, worldPath } from '../lib/paths.js';
 import { addNote, addStillNote, listTakes, marksDir, normalBox, recordVerdict, readVerdicts, readNotes, readStillNotes, VERDICTS } from '../lib/takes.js';
 import { ffmpeg } from '../lib/media.js';
 import { reviewPage } from '../lib/review-page.js';
@@ -143,11 +143,11 @@ export function applyVerdict(plan, paths, { sha, verdict, note }) {
 
 /** Exact source takes used by the playable build, including older draft builds. */
 export function currentBuildTakes(plan, paths) {
-  const file = join(paths.build, 'world.json');
+  const file = worldPath(paths, paths.build, 'world.json');
   if (!existsSync(file)) return null;
   const world = readJson(file);
   const refs = new Set(mediaRefs(world));
-  const manifest = readJson(join(paths.build, '.manifest.json'), {});
+  const manifest = readJson(worldPath(paths, paths.build, '.manifest.json'), {});
   const selected = [];
   for (const film of filmsOf(plan)) {
     const ref = `films/${film.id}.mp4`;
@@ -209,7 +209,7 @@ export async function applyMark(plan, paths, { sha, still, time, box, text }) {
     try { stillPath = worldFile(paths, place.still, `places.${place.id}.still`); } catch { return 'That picture is not in this world'; }
     if (!existsSync(stillPath)) return 'That picture is not in this world';
     const n = (readStillNotes(paths)[place.id] ?? []).filter(note => note.box).length + 1;
-    const image = await drawMark(stillPath, null, area, join(marksDir(paths), `${place.id}-still-${n}.jpg`));
+    const image = await drawMark(stillPath, null, area, worldPath(paths, marksDir(paths), `${place.id}-still-${n}.jpg`));
     return addStillNote(paths, place.id, 'you', words, { box: area, ...(image ? { image } : {}) });
   }
   const film = filmsOf(plan).find(f => listTakes(paths, f.id).some(t => t.sha === sha));
@@ -217,7 +217,7 @@ export async function applyMark(plan, paths, { sha, still, time, box, text }) {
   const take = listTakes(paths, film.id).find(t => t.sha === sha);
   const seconds = Number.isFinite(Number(time)) ? Math.max(0, Math.round(Number(time) * 100) / 100) : null;
   const n = take.notes.filter(note => note.box).length + 1;
-  const image = await drawMark(take.files.video, seconds, area, join(marksDir(paths), `${film.id}-take-${take.take}-${n}.jpg`));
+  const image = await drawMark(take.files.video, seconds, area, worldPath(paths, marksDir(paths), `${film.id}-take-${take.take}-${n}.jpg`));
   return addNote(paths, sha, 'you', words, { ...(seconds !== null ? { time: seconds } : {}), box: area, ...(image ? { image } : {}) });
 }
 

@@ -1,6 +1,6 @@
 // Where everything lives. One world = one folder under worlds/<id>/.
 import { existsSync, lstatSync, readdirSync, realpathSync, statSync } from 'node:fs';
-import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
+import { dirname, isAbsolute, join, relative, resolve, sep, win32 } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 export const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
@@ -9,11 +9,12 @@ export const EXAMPLES = join(ROOT, 'examples');
 
 /** Every path inside one world's folder. Only world.yaml is written by hand. */
 export function worldPaths(id) {
-  const dir = join(WORLDS, id);
+  const dir = join(WORLDS, fileName(id));
+  if (lstatSync(dir, { throwIfNoEntry: false })?.isSymbolicLink()) throw new Error(`Expected a world folder at worlds/${id}`);
   return {
     id,
     dir,
-    plan: join(dir, 'world.yaml'),       // the plan: places, objects, films, voices, music
+    plan: worldFile({ dir, id }, 'world.yaml'), // the plan: places, objects, films, voices, music
     photos: join(dir, 'photos'),         // your originals, never modified
     stills: join(dir, 'stills'),         // canonical stills made once by `ingest`, immutable
     keyframes: join(dir, 'keyframes'),   // optional extra stills pinned inside a film
@@ -66,96 +67,65 @@ function isStrictlyInside(root, target) {
   return Boolean(rel) && rel !== '..' && !rel.startsWith(`..${sep}`) && !isAbsolute(rel);
 }
 
-/**
- * Is a path from world.yaml a file inside the world's folder? A plan can come
- * from someone else, so a path must never reach outside it (an absolute path,
- * one that climbs out with .., or a symlink that resolves outside the world):
- * the kit would read that file and upload it.
- */
-export function isInsideWorld(worldDir, relativePath) {
-  if (typeof relativePath !== 'string' || !relativePath || isAbsolute(relativePath)) return false;
-  const resolvedDir = resolve(worldDir);
-  const resolvedTarget = resolve(resolvedDir, relativePath);
-  if (!isStrictlyInside(resolvedDir, resolvedTarget)) return false;
-
-  if (!existsSync(resolvedDir)) return true;
-  let realRoot;
+// Check both the requested name and the nearest existing entry. A missing
+// leaf can be created, but a dangling link is still an existing entry.
+function locate(rootDir, name) {
+  if (typeof name !== 'string' || !name || name.includes('\0') || win32.parse(name).root ||
+      win32.normalize(name).split('\\')[0] === '..' || (sep === '\\' && name.includes(':'))) return null;
+  const root = resolve(rootDir);
+  const target = resolve(root, name);
+  if (!isStrictlyInside(root, target)) return null;
   try {
-    realRoot = realpathSync(resolvedDir);
+    if (!lstatSync(root, { throwIfNoEntry: false })) return { target };
+    const realRoot = realpathSync.native(root);
+    let entry = target;
+    while (entry !== root && !lstatSync(entry, { throwIfNoEntry: false })) entry = dirname(entry);
+    const actual = realpathSync.native(entry);
+    if (entry !== target && actual === realRoot) return { target };
+    if (!isStrictlyInside(realRoot, actual)) return null;
+    return entry === target ? { target, actual } : { target };
   } catch {
-    return false;
+    return null;
   }
-
-  let targetLstat = null;
-  try {
-    targetLstat = lstatSync(resolvedTarget);
-  } catch (err) {
-    if (err?.code !== 'ENOENT') return false;
-  }
-
-  if (targetLstat) {
-    try {
-      return isStrictlyInside(realRoot, realpathSync(resolvedTarget));
-    } catch {
-      // Dangling symlink or unreadable target: never admit it.
-      return false;
-    }
-  }
-
-  // Target does not exist yet: verify the nearest existing ancestor inside the
-  // world does not escape via a symlinked directory (e.g. stills -> /outside).
-  let ancestor = dirname(resolvedTarget);
-  while (ancestor !== resolvedDir && isStrictlyInside(resolvedDir, ancestor)) {
-    try {
-      lstatSync(ancestor);
-      const realAncestor = realpathSync(ancestor);
-      return realAncestor === realRoot || isStrictlyInside(realRoot, realAncestor);
-    } catch (err) {
-      if (err?.code !== 'ENOENT') return false;
-      const parent = dirname(ancestor);
-      if (parent === ancestor) break;
-      ancestor = parent;
-    }
-  }
-  return true;
 }
 
-/**
- * Resolve an existing file strictly inside `rootDir`, following symlinks with
- * realpathSync/lstatSync and rejecting escaping symlinks or dangling links.
- * Returns `{ ok: true, path, stat }`, `{ ok: false, reason: 'missing' }`, or
- * `{ ok: false, reason: 'outside' }`.
- */
+export function isInsideWorld(worldDir, relativePath) {
+  return Boolean(locate(worldDir, relativePath));
+}
+
+/** Resolve an existing entry, distinguishing missing files from invalid paths. */
 export function resolveContainedFile(rootDir, relativePath) {
-  if (!isInsideWorld(rootDir, relativePath)) return { ok: false, reason: 'outside' };
-  const resolvedRoot = resolve(rootDir);
-  const resolvedTarget = resolve(resolvedRoot, relativePath);
-  let realRoot;
+  const file = locate(rootDir, relativePath);
+  if (!file) return { ok: false, reason: 'outside' };
+  if (!file.actual) return { ok: false, reason: 'missing' };
   try {
-    realRoot = realpathSync(resolvedRoot);
+    return { ok: true, path: file.actual, stat: statSync(file.actual) };
   } catch {
     return { ok: false, reason: 'outside' };
   }
-  try {
-    lstatSync(resolvedTarget);
-  } catch (err) {
-    return { ok: false, reason: err?.code === 'ENOENT' ? 'missing' : 'outside' };
+}
+
+/** A generated name is one component on every platform. */
+export function fileName(name) {
+  if (typeof name !== 'string' || !name || name === '.' || name === '..' || /[\\/:\0]/.test(name)) {
+    throw new Error(`Expected a single file name: ${name}`);
   }
-  try {
-    const realTarget = realpathSync(resolvedTarget);
-    if (!isStrictlyInside(realRoot, realTarget)) return { ok: false, reason: 'outside' };
-    return { ok: true, path: realTarget, stat: statSync(realTarget) };
-  } catch {
-    return { ok: false, reason: 'outside' };
-  }
+  return name;
+}
+
+/** Keep generated files relative to the world even when a subfolder is linked. */
+export function worldPath(paths, dir, ...names) {
+  return worldFile(paths, join(relative(paths.dir, dir), ...names.map(fileName)));
 }
 
 /** The absolute path of a file named in world.yaml; throws when it points outside the world. */
 export function worldFile(paths, relativePath, what = 'a file') {
-  if (!isInsideWorld(paths.dir, relativePath)) {
+  const file = locate(paths.dir, relativePath);
+  if (!file) {
+    if (!paths.id) throw new Error(`${what} "${relativePath}" is outside the project folder`);
     throw new Error(`${what} "${relativePath}" is outside worlds/${paths.id}/: paths in world.yaml are relative to the world's folder (e.g. stills/harbour.jpg)`);
   }
-  return resolve(paths.dir, relativePath);
+  return file.target;
 }
 
 /** The id of a film, derived from where it starts and what causes it. */

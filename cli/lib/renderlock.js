@@ -2,9 +2,9 @@
 // so `next` and `status` can say "wait for it" instead of suggesting another
 // render, and a second render of the same world refuses to start beside it.
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { worldPath } from './paths.js';
 
-export const lockFile = paths => join(paths.renders, '.render.lock');
+export const lockFile = paths => worldPath(paths, paths.renders, '.render.lock');
 
 /** Is a process with this pid alive? (EPERM means it is, but not ours.) */
 export function isAlive(pid) {

@@ -1,11 +1,10 @@
 // music: the score under the whole world — generated, or yours.
 import { existsSync, mkdirSync, renameSync } from 'node:fs';
-import { join } from 'node:path';
 import { parse } from '../index.js';
 import { log } from '../lib/log.js';
 import { nextStep } from './status.js';
 import { readPlan } from '../lib/plan.js';
-import { resolveWorldId, shown, worldFile } from '../lib/paths.js';
+import { resolveWorldId, shown, worldFile, worldPath } from '../lib/paths.js';
 import { readJson, writeJson, sha256File } from '../lib/files.js';
 import { connect, describeBilling } from '../lib/sogni.js';
 import { levelAudio } from '../lib/finish.js';
@@ -77,18 +76,18 @@ export async function run(argv) {
     log.next(nextStep(id));
     return 0;
   }
-  const dir = join(paths.audio, 'music');
+  const dir = worldPath(paths, paths.audio, 'music');
   mkdirSync(dir, { recursive: true });
-  const journalPath = join(dir, 'music.json');
+  const journalPath = worldPath(paths, dir, 'music.json');
   if (values.retake && existsSync(journalPath)) {
     const stamp = new Date().toISOString().replace(/[:.]/g, '-');
     for (const name of ['music.json', 'music.raw.mp3', 'music.mp3']) {
-      if (existsSync(join(dir, name))) renameSync(join(dir, name), join(dir, `${stamp}.${name}${name.endsWith('.json') ? '.old' : ''}`));
+      if (existsSync(worldPath(paths, dir, name))) renameSync(worldPath(paths, dir, name), worldPath(paths, dir, `${stamp}.${name}${name.endsWith('.json') ? '.old' : ''}`));
     }
   }
   const existing = existsSync(journalPath) ? readJson(journalPath) : null;
-  if (existing?.status === 'completed' && existing.mp3 && existsSync(join(dir, existing.mp3))) {
-    log.ok(`The music is made: ${shown(join(dir, existing.mp3))}`);
+  if (existing?.status === 'completed' && existing.mp3 && existsSync(worldPath(paths, dir, existing.mp3))) {
+    log.ok(`The music is made: ${shown(worldPath(paths, dir, existing.mp3))}`);
     log.next(nextStep(id));
     return 0;
   }
@@ -96,7 +95,7 @@ export async function run(argv) {
   if (music.file) {
     const source = worldFile(paths, music.file, 'music.file');
     if (!existsSync(source)) throw new Error(`${music.file} is missing`);
-    const out = join(dir, 'music.mp3');
+    const out = worldPath(paths, dir, 'music.mp3');
     await levelAudio(source, out, { lufs: MUSIC_LUFS, truePeak: -1.5, bitrate: '192k' });
     const heard = await loudness(out);
     writeJson(journalPath, { status: 'completed', source: 'file', file: music.file, sourceSha256: sha256File(source), credit: music.credit ?? null,
@@ -116,9 +115,9 @@ export async function run(argv) {
     log.step(`Composing ${seconds} s with ${model.id}${quote ? ` · about $${Number(quote.usd).toFixed(3)}${session.billing.mode === 'subscription' ? ' of plan value' : ''}` : ''}`);
     const { journal, bytes } = await renderAudio({ session, journalPath, request, contentType: 'audio/mpeg',
       record: { prompt: music.prompt, seconds, credit: music.credit ?? 'Music made with Sogni', account: session.username }, say: text => log.dim(text) });
-    const raw = join(dir, 'music.raw.mp3');
+    const raw = worldPath(paths, dir, 'music.raw.mp3');
     writeBytes(raw, bytes);
-    const out = join(dir, 'music.mp3');
+    const out = worldPath(paths, dir, 'music.mp3');
     await levelAudio(raw, out, { lufs: MUSIC_LUFS, truePeak: -1.5, bitrate: '192k' });
     const heard = await loudness(out);
     writeJson(journalPath, { ...journal, source: 'generated', credit: journal.credit, mp3: 'music.mp3', sha256: sha256File(out),

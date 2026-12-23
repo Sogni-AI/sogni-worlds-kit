@@ -98,6 +98,9 @@ and then the price before rendering. Without a terminal it stops at the first
 unanswered question and tells you which answer to supply. The usual canary
 review applies unless your current brief says `canary: skip`.
 
+The agent reuses photos already copied into the world. To import more photos
+or use reference pictures stored outside the world, pass their brief again.
+
 `review: drafts` builds the world from the newest take of each film that nobody
 rejected, marked **Draft** in the player, so you can play it before you judge
 everything. Your verdicts still decide what ships: run `node world review`, then

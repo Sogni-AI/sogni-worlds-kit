@@ -1,8 +1,9 @@
 // SAM 3 video selections belong to one exact loop and prompt. Each attempt has
 // its own media; the small current receipt can change without replacing a take.
 import { spawn } from 'node:child_process';
-import { existsSync, readFileSync, realpathSync } from 'node:fs';
-import { isAbsolute, join, relative, sep } from 'node:path';
+import { existsSync, readFileSync } from 'node:fs';
+import { relative } from 'node:path';
+import { resolveContainedFile, worldPath } from './paths.js';
 import { randomUUID } from 'node:crypto';
 import { maskOutline } from './outline.js';
 import { sha256, sha256File } from './files.js';
@@ -111,10 +112,9 @@ export function videoSelectionAction(previous, inputsHash, { redo = false } = {}
 
 /** Reject an input symlink that would upload a file outside this world. */
 export function trackingSourceFile(paths, file) {
-  const root = realpathSync(paths.dir), actual = realpathSync(file);
-  const rel = relative(root, actual);
-  if (!rel || rel === '..' || rel.startsWith('..' + sep) || isAbsolute(rel)) throw new Error('The loop must be a file inside this world');
-  return actual;
+  const checked = resolveContainedFile(paths.dir, relative(paths.dir, file));
+  if (!checked.ok) throw new Error('The loop must be a file inside this world');
+  return checked.path;
 }
 
 export function trackingSource(info) {
@@ -189,33 +189,33 @@ export async function maskVideoOutlines(file, source, cleanup = {}, { probeVideo
 export function trackingAttempt(paths, key) {
   const attempt = randomUUID();
   const base = key + '-' + attempt;
-  return { attempt, mask: join(paths.selections, 'video', base + '.mask.mp4'), outlines: join(paths.selections, 'video', base + '.outlines.json') };
+  return { attempt, mask: worldPath(paths, paths.selections, 'video', base + '.mask.mp4'), outlines: worldPath(paths, paths.selections, 'video', base + '.outlines.json') };
 }
 
 /** The delivered mask is present and unchanged, so its outlines can be traced again without a request. */
 export function maskIntact(paths, receipt) {
   if (!/^[a-z0-9_-]+\.mask\.mp4$/.test(receipt.mask ?? '') || typeof receipt.maskSha256 !== 'string') return false;
-  const mask = join(paths.selections, 'video', receipt.mask);
+  const mask = worldPath(paths, paths.selections, 'video', receipt.mask);
   return existsSync(mask) && sha256File(mask) === receipt.maskSha256;
 }
 
 /** The traced outlines a build uses are present and unchanged (the mask may still be missing). */
 export function outlinesIntact(paths, receipt) {
   if (!/^[a-z0-9_-]+\.outlines\.json$/.test(receipt.outlines ?? '') || typeof receipt.outlinesSha256 !== 'string') return false;
-  const outlines = join(paths.selections, 'video', receipt.outlines);
+  const outlines = worldPath(paths, paths.selections, 'video', receipt.outlines);
   return existsSync(outlines) && sha256File(outlines) === receipt.outlinesSha256;
 }
 
 /** Lost local output is collected from its existing paid project, not regenerated. */
 export function trackingArtifactsAvailable(paths, receipt) {
   if (!/^[a-z0-9_-]+\.mask\.mp4$/.test(receipt.mask ?? '') || !/^[a-z0-9_-]+\.outlines\.json$/.test(receipt.outlines ?? '')) return false;
-  const mask = join(paths.selections, 'video', receipt.mask), outlines = join(paths.selections, 'video', receipt.outlines);
+  const mask = worldPath(paths, paths.selections, 'video', receipt.mask), outlines = worldPath(paths, paths.selections, 'video', receipt.outlines);
   return existsSync(mask) && existsSync(outlines) && sha256File(mask) === receipt.maskSha256 && sha256File(outlines) === receipt.outlinesSha256;
 }
 
 /** A build uses tracking only while its exact approved loop and clicks match. */
 export function usableTracking(paths, key, sourceSha256, select) {
-  const file = join(paths.selections, key + '.video.json');
+  const file = worldPath(paths, paths.selections, key + '.video.json');
   if (!existsSync(file)) return null;
   const receipt = JSON.parse(readFileSync(file, 'utf8'));
   if (receipt.status !== 'completed' || receipt.sourceSha256 !== sourceSha256) return null;
@@ -224,8 +224,8 @@ export function usableTracking(paths, key, sourceSha256, select) {
   if (receipt.inputsHash !== videoSelectionHash(sourceSha256, prompt, select.cleanup)) return null;
   if (typeof receipt.outlines !== 'string' || !/^[a-z0-9_-]+-[a-f0-9-]+\.outlines\.json$/.test(receipt.outlines)) throw new Error('Invalid video outline receipt');
   // A missing outlines file leaves the object on its fixed outline until world track restores it.
-  if (!existsSync(join(paths.selections, 'video', receipt.outlines))) return null;
-  const path = trackingSourceFile(paths, join(paths.selections, 'video', receipt.outlines));
+  if (!existsSync(worldPath(paths, paths.selections, 'video', receipt.outlines))) return null;
+  const path = trackingSourceFile(paths, worldPath(paths, paths.selections, 'video', receipt.outlines));
   if (sha256File(path) !== receipt.outlinesSha256) throw new Error('Video outlines changed after tracking; run world track again');
   const track = JSON.parse(readFileSync(path, 'utf8'));
   if (!Array.isArray(track.frames) || track.frames.length !== source.frames || track.width !== source.width ||

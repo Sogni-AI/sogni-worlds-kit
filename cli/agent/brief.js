@@ -2,13 +2,19 @@
 // worlds/<id>/brief.yaml so a run can stop and pick up again. The agent asks
 // for anything missing (in the terminal), or reads it all from --brief for an
 // unattended run. It never invents what only the person can say.
-import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { basename, extname, isAbsolute, join, resolve } from 'node:path';
+import { constants, copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { basename, extname, isAbsolute, join, relative, resolve } from 'node:path';
 import { createInterface } from 'node:readline/promises';
 import { parse, stringify } from 'yaml';
 import { PHOTO_EXTENSIONS, slug } from '../lib/stills.js';
+import { worldFile, worldPath } from '../lib/paths.js';
 
-export const briefFile = paths => join(paths.dir, 'brief.yaml');
+export const briefFile = paths => worldFile(paths, 'brief.yaml');
+
+/** Files saved with a world are relative to it. A supplied brief has its own base. */
+export function savedInput(paths, file) {
+  return worldFile(paths, isAbsolute(file) ? relative(paths.dir, file) : file, 'Saved input (pass --brief for a new import)');
+}
 
 export function readBrief(paths) {
   const file = briefFile(paths);
@@ -98,15 +104,18 @@ export async function confirm(brief, key, question) {
  * Copy the person's photos into photos/ named in story order, so the place
  * ids come out as the agent will refer to them. Never modifies the originals.
  */
-export function placePhotos(paths, brief) {
-  mkdirSync(paths.photos, { recursive: true });
+export function placePhotos(paths, brief, { supplied = false } = {}) {
+  mkdirSync(worldPath(paths, paths.photos), { recursive: true });
   const placed = [];
   brief.photos.forEach((photo, index) => {
-    if (!existsSync(photo.file)) throw new Error(`The brief names a photo that is not there: ${photo.file}`);
     const id = photo.id ?? slug(photo.file);
     const name = `${String(index + 1).padStart(2, '0')}-${id}${extname(photo.file).toLowerCase()}`;
-    const target = join(paths.photos, name);
-    if (!existsSync(target)) copyFileSync(photo.file, target);
+    const target = worldPath(paths, paths.photos, name);
+    if (!existsSync(target)) {
+      const source = supplied ? photo.file : savedInput(paths, photo.file);
+      if (!existsSync(source)) throw new Error(`The brief names a photo that is not there: ${photo.file}`);
+      copyFileSync(source, target, constants.COPYFILE_EXCL);
+    }
     placed.push({ ...photo, id, name });
   });
   return placed;

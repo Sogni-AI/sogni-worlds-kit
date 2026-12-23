@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdirSync, readFileSync, statSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import sharp from 'sharp';
 import { checkShape, extractJson, grammarOf } from '../cli/lib/llm.js';
@@ -13,7 +13,7 @@ import { recordVerdict } from '../cli/lib/takes.js';
 import { lintPlan } from '../cli/lib/lint.js';
 import { validateWorld, mediaRefs, FORMAT } from '../cli/lib/worldjson.js';
 import { tempDir, pathsAt, syntheticVideo } from './helpers.js';
-import { briefFile, confirm, loadBriefFile, readBrief, writeBrief } from '../cli/agent/brief.js';
+import { briefFile, confirm, loadBriefFile, placePhotos, readBrief, writeBrief } from '../cli/agent/brief.js';
 
 const quiet = { step() {}, ok() {}, warn() {}, info() {}, fail() {}, title() {}, next() {}, dim() {} };
 
@@ -27,6 +27,24 @@ test('only an explicit brief supplies standing answers for this run', async () =
   const supplied = loadBriefFile(briefFile(paths));
   assert.deepEqual(supplied.approvals, approvals);
   assert.equal(await confirm(supplied, 'spend', 'Render?'), true);
+});
+
+test('saved photos stay local and the supplied brief can import new pictures', () => {
+  const paths = pathsAt(tempDir('photo-brief'));
+  const other = tempDir('original');
+  const file = join(other, 'hill.jpg');
+  writeFileSync(file, 'hill');
+  const brief = { photos: [{ file }] };
+  assert.throws(() => placePhotos(paths, brief), /outside/);
+  mkdirSync(paths.photos, { recursive: true });
+  const target = join(paths.photos, '01-hill.jpg');
+  symlinkSync(join(other, 'later.jpg'), target);
+  assert.throws(() => placePhotos(paths, brief, { supplied: true }), /outside/);
+  assert.equal(existsSync(join(other, 'later.jpg')), false);
+  const fresh = pathsAt(tempDir('photo-import'));
+  placePhotos(fresh, brief, { supplied: true });
+  assert.equal(readFileSync(join(fresh.photos, '01-hill.jpg'), 'utf8'), 'hill');
+  assert.doesNotThrow(() => placePhotos(fresh, brief));
 });
 
 test('extractJson finds the object in fenced, wrapped or thinking replies', () => {

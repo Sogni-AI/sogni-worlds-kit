@@ -1,13 +1,13 @@
 // build: assemble the finished world from what you approved.
-import { copyFileSync, existsSync, mkdirSync } from 'node:fs';
+import { existsSync, lstatSync, mkdirSync, readdirSync } from 'node:fs';
 import { extname, join, relative } from 'node:path';
 import sharp from 'sharp';
 import { parse } from '../index.js';
 import { log } from '../lib/log.js';
 import { nextStep } from './status.js';
 import { readPlan, filmsOf, nextPlaceId } from '../lib/plan.js';
-import { resolveWorldId, shown, filmId, loopId, backId, worldFile } from '../lib/paths.js';
-import { readJson, writeJson, sha256File } from '../lib/files.js';
+import { resolveWorldId, shown, filmId, loopId, backId, fileName, worldFile, worldPath } from '../lib/paths.js';
+import { copyInto, readJson, writeJson, sha256File } from '../lib/files.js';
 import { listTakes, approvedTake, filmState, readVerdicts, readNotes } from '../lib/takes.js';
 import { canvasByName, delivered } from '../lib/h3.js';
 import { isDraft, isPartnerFilm } from '../lib/seedance.js';
@@ -64,12 +64,25 @@ export async function run(argv) {
   return result.issues.length || result.delivery.length ? 1 : 0;
 }
 
+// Check even the cached files before cleaning partials or starting an encoder.
+function checkBuildTree(path) {
+  const entry = lstatSync(path, { throwIfNoEntry: false });
+  if (!entry) return;
+  if (entry.isSymbolicLink()) throw new Error(`Use a regular folder or file in build/ instead of a link: ${shown(path)}`);
+  if (entry.isDirectory()) for (const name of readdirSync(path)) checkBuildTree(join(path, name));
+}
+
 /**
  * Build a world into paths.build. Pure over its inputs (paths + plan), so it
  * can be run on any world folder, including the synthetic ones in the tests.
  */
 export async function buildWorld({ paths, plan, force = false, drafts = false, say = log }) {
-  const out = paths.build;
+  const out = worldPath(paths, paths.build);
+  checkBuildTree(out);
+  for (const place of plan.places) {
+    fileName(place.id);
+    for (const object of place.objects) fileName(object.id);
+  }
   mkdirSync(join(out, 'films'), { recursive: true });
   mkdirSync(join(out, 'stills'), { recursive: true });
   cleanPartials(join(out, 'films'));
@@ -85,6 +98,7 @@ export async function buildWorld({ paths, plan, force = false, drafts = false, s
   const shape = plan.canvas ? delivered(canvasByName(String(plan.canvas))) : null;
   const unapproved = [];
   for (const film of filmsOf(plan)) {
+    fileName(film.id);
     const takes = listTakes(paths, film.id, verdicts, notes, film);
     let take = approvedTake(takes);
     // An approved Seedance draft (480p) is not a finished film until it is made at 1080p.
@@ -162,7 +176,7 @@ export async function buildWorld({ paths, plan, force = false, drafts = false, s
     if (receipt?.status === 'completed' && receipt.mp3 && existsSync(join(paths.audio, 'narration', receipt.mp3))) {
       const target = join(out, 'audio', `narration-${place.id}.mp3`);
       mkdirSync(join(out, 'audio'), { recursive: true });
-      copyFileSync(join(paths.audio, 'narration', receipt.mp3), target);
+      copyInto(out, join(paths.audio, 'narration', receipt.mp3), target);
       narration[place.id] = { src: rel(out, target), lines: receipt.lines.map(line => clean({ text: line.text, speaker: line.speaker, start: line.start, end: line.end })) };
     } else {
       // Without a recording the lines show at reading pace.
@@ -219,7 +233,7 @@ export async function buildWorld({ paths, plan, force = false, drafts = false, s
     if (receipt?.status === 'completed' && receipt.mp3 && existsSync(join(paths.audio, 'narration', 'reveals', receipt.mp3))) {
       const audio = join(out, 'audio', `narration-reveal-${key}.mp3`);
       mkdirSync(join(out, 'audio'), { recursive: true });
-      copyFileSync(join(paths.audio, 'narration', 'reveals', receipt.mp3), audio);
+      copyInto(out, join(paths.audio, 'narration', 'reveals', receipt.mp3), audio);
       spoken = { src: rel(out, audio), lines: receipt.lines.map(line => clean({ text: line.text, speaker: line.speaker, start: line.start, end: line.end })) };
     } else if (reveal.line) {
       spoken = { lines: [{ text: String(reveal.line) }] };
@@ -240,7 +254,7 @@ export async function buildWorld({ paths, plan, force = false, drafts = false, s
       const target = join(out, 'audio', `music-${place.id}${web ? extname(source) : '.mp3'}`);
       mkdirSync(join(out, 'audio'), { recursive: true });
       const sha = sha256File(source);
-      if (web) copyFileSync(source, target);
+      if (web) copyInto(out, source, target);
       else if (!fresh(rel(out, target), sha, [target])) {
         say.step(`Encoding ${place.music.file} as MP3`);
         await ffmpeg(['-i', source, '-vn', '-map_metadata', '-1', '-c:a', 'libmp3lame', '-b:a', '192k', '-write_xing', '1', target]);
@@ -258,7 +272,7 @@ export async function buildWorld({ paths, plan, force = false, drafts = false, s
     if (receipt?.status === 'completed' && existsSync(join(paths.audio, 'music', receipt.mp3))) {
       const target = join(out, 'audio', 'music.mp3');
       mkdirSync(join(out, 'audio'), { recursive: true });
-      copyFileSync(join(paths.audio, 'music', receipt.mp3), target);
+      copyInto(out, join(paths.audio, 'music', receipt.mp3), target);
       music = clean({ src: rel(out, target), volume: plan.music.volume ?? 1, underFilms: plan.music.underFilms ?? 0.5, credit: plan.music.credit ?? receipt.credit });
     } else {
       missing.push({ film: 'music', kind: 'music', state: 'unrendered' });
@@ -278,7 +292,7 @@ export async function buildWorld({ paths, plan, force = false, drafts = false, s
     mkdirSync(join(out, 'figures'), { recursive: true });
     const model = join(out, 'figures', `${key}.glb`);
     const icon = join(out, 'figures', `${key}.webp`);
-    copyFileSync(files.glb, model);
+    copyInto(out, files.glb, model);
     await writeIcon(files.cutout, icon);
     figures[key] = { model: rel(out, model), icon: rel(out, icon), name: object.figureName ?? figureName(object.label ?? object.id) };
   }

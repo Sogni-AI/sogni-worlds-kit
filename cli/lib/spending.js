@@ -3,6 +3,7 @@
 import { randomUUID } from 'node:crypto';
 import { closeSync, existsSync, fsyncSync, mkdirSync, openSync, readFileSync, writeSync } from 'node:fs';
 import { join } from 'node:path';
+import { worldFile } from './paths.js';
 import { legacyAttempts } from './spending-import.js';
 import { spendingTransaction } from './spending-lock.js';
 
@@ -37,7 +38,7 @@ const amount = value => {
   return `${sign}${positive / SCALE}${fraction ? `.${fraction}` : ''}`;
 };
 const cleanAmount = value => amount(decimal(value));
-export const spendingFile = dir => join(dir, 'spending', 'ledger.jsonl');
+export const spendingFile = dir => worldFile({ dir }, 'spending/ledger.jsonl');
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 
 export function events(dir) {

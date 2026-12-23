@@ -1,8 +1,7 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
 import sharp from 'sharp';
 import { parse } from '../index.js';
-import { filmId, resolveWorldId, shown, worldFile } from '../lib/paths.js';
+import { filmId, resolveWorldId, shown, worldFile, worldPath } from '../lib/paths.js';
 import { readPlan } from '../lib/plan.js';
 import { readJson, sha256, writeJson } from '../lib/files.js';
 import { maskOutline, readMask } from '../lib/outline.js';
@@ -58,9 +57,9 @@ export function selectionAction(previous, current, { named = false, redo = false
 async function samSource(paths, place) {
   const still = readFileSync(worldFile(paths, place.still, `places.${place.id}.still`));
   const hash = sha256(still);
-  const out = join(paths.cache, 'sam', `${place.id}-${hash.slice(0, 12)}-${SAM_LONG_EDGE}.png`);
+  const out = worldPath(paths, paths.cache, 'sam', `${place.id}-${hash.slice(0, 12)}-${SAM_LONG_EDGE}.png`);
   if (!existsSync(out)) {
-    mkdirSync(join(paths.cache, 'sam'), { recursive: true });
+    mkdirSync(worldPath(paths, paths.cache, 'sam'), { recursive: true });
     await sharp(still).resize(SAM_LONG_EDGE, SAM_LONG_EDGE, { fit: 'inside', kernel: 'lanczos3' }).png().toFile(out);
   }
   const bytes = readFileSync(out);
@@ -99,7 +98,7 @@ export async function run(argv) {
     for (const object of place.objects) {
       const key = filmId(place.id, object.id);
       if (!object.select || (only.size && !only.has(key))) continue;
-      const file = join(paths.selections, `${key}.json`);
+      const file = worldPath(paths, paths.selections, `${key}.json`);
       const previous = existsSync(file) ? readJson(file) : null;
       const stillPath = worldFile(paths, place.still, `places.${place.id}.still`);
       const stillSha256 = existsSync(stillPath) ? sha256(readFileSync(stillPath)) : null;
@@ -163,8 +162,8 @@ export async function run(argv) {
         const decoded = await readMask(mask);
         if (decoded.width !== source.width || decoded.height !== source.height) throw new Error(`mask is ${decoded.width}×${decoded.height}, expected ${source.width}×${source.height}`);
         const outline = maskOutline(decoded, object.select.cleanup ?? {});
-        writeFileSync(join(paths.selections, `${key}.png`), mask);
-        const preview = join(paths.selections, `${key}.preview.jpg`);
+        writeFileSync(worldPath(paths, paths.selections, `${key}.png`), mask);
+        const preview = worldPath(paths, paths.selections, `${key}.preview.jpg`);
         await drawPreview(source, outline, object.select, preview);
         journal = {
           ...journal, status: 'completed', completedAt: new Date().toISOString(), maskSha256: sha256(mask),

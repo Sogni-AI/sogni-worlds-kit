@@ -1,8 +1,7 @@
-import { join } from 'node:path';
 import { parse } from '../index.js';
 import { log } from '../lib/log.js';
 import { readPlan } from '../lib/plan.js';
-import { resolveWorldId, shown } from '../lib/paths.js';
+import { resolveWorldId, shown, worldPath } from '../lib/paths.js';
 import { writeJson } from '../lib/files.js';
 import { lintPlot } from '../lib/lint.js';
 import { connect } from '../lib/sogni.js';
@@ -37,7 +36,7 @@ export async function run(argv) {
   }
 
   const session = await connect({ worldDir: paths.dir, appId: `sogni-worlds-story-${Date.now()}` });
-  const llm = new Llm({ client: session.client, billing: session.billing, logFile: join(paths.dir, 'agent', 'llm.jsonl') });
+  const llm = new Llm({ client: session.client, billing: session.billing, logFile: worldPath(paths, paths.dir, 'agent', 'llm.jsonl') });
   let answer;
   try {
     log.title(`Reading "${plan.title ?? id}" as a story editor (${MODELS.writer})`);
@@ -45,7 +44,7 @@ export async function run(argv) {
   } finally {
     session.close();
   }
-  const out = join(paths.review, 'story.json');
+  const out = worldPath(paths, paths.review, 'story.json');
   writeJson(out, { at: new Date().toISOString(), model: MODELS.writer, words: storyWords(plan), ...answer });
   const mark = { strong: log.ok, 'needs work': log.warn, weak: log.fail }[answer.verdict];
   mark(`The story: ${answer.verdict}. ${answer.summary}`);
