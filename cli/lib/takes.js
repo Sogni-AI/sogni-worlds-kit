@@ -15,7 +15,7 @@
 // Verdicts are pinned to the exact file (its SHA-256), never to a name, so a
 // re-rendered file can never inherit an approval it did not earn.
 import { existsSync, readdirSync, statSync } from 'node:fs';
-import { resolve } from 'node:path';
+import { relative, resolve } from 'node:path';
 import { readJson, sha256File, writeJson } from './files.js';
 import { ROOT, worldFile, worldPath } from './paths.js';
 import { isDraft } from './seedance.js';
@@ -73,6 +73,12 @@ export function normalBox(box) {
   return [x, y, w, h].map(n => Math.round(n * 10000) / 10000);
 }
 
+/** Marks and screen strips are saved as repo-relative paths (shown). */
+export function takeImage(take, name) {
+  const dir = resolve(take.files.video, '../../..'); // renders/<film>/take-<n>.mp4
+  return worldFile({ dir }, relative(dir, resolve(ROOT, name)), 'Take image');
+}
+
 /**
  * The person's area notes on a take, for an agent to act on: each with the frame
  * it was drawn on (an absolute path, when that picture still exists). Notes an
@@ -80,7 +86,7 @@ export function normalBox(box) {
  */
 export function personsMarks(take) {
   return take.notes.filter(note => note.by !== 'agent' && note.box).map(note => {
-    const image = note.image ? resolve(ROOT, note.image) : null;
+    const image = note.image ? takeImage(take, note.image) : null;
     return { take: take.take, time: note.time ?? null, text: note.text, box: note.box, image: image && existsSync(image) ? image : null };
   });
 }

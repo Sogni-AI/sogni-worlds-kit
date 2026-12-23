@@ -3,11 +3,12 @@ import assert from 'node:assert/strict';
 import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { isInsideWorld, resolveContainedFile, worldFile } from '../cli/lib/paths.js';
+import { buildFile, isInsideWorld, resolveContainedFile, worldFile } from '../cli/lib/paths.js';
+import { selectionResult } from '../cli/agent/point.js';
 import { deliveryIssues } from '../cli/lib/delivery.js';
 import { previewLoop } from '../cli/lib/preview.js';
 import { exportWorld } from '../cli/commands/export.js';
-import { listTakes } from '../cli/lib/takes.js';
+import { listTakes, personsMarks } from '../cli/lib/takes.js';
 import { writeJson } from '../cli/lib/files.js';
 
 function makeTempPair(t) {
@@ -45,6 +46,32 @@ test('new paths use the same folder rules across platforms and through missing p
     assert.equal(isInsideWorld(worldDir, file), false, file);
   }
   assert.equal(isInsideWorld(worldDir, 'stills/new/place.jpg'), true);
+});
+
+test('the player reads linked files within build and leaves source photos in the world', t => {
+  const { worldDir, validStill } = makeTempPair(t);
+  const paths = { dir: worldDir, build: join(worldDir, 'build') };
+  mkdirSync(paths.build);
+  writeFileSync(join(paths.build, 'frame.webp'), 'frame');
+  symlinkSync('frame.webp', join(paths.build, 'alias.webp'));
+  symlinkSync(validStill, join(paths.build, 'source.jpg'));
+  assert.equal(buildFile(paths, 'alias.webp'), buildFile(paths, 'frame.webp'));
+  assert.throws(() => buildFile(paths, 'source.jpg'), /outside/);
+});
+
+test('selection previews and marked frames are read from the same world', t => {
+  const { worldDir, outsideDir, validStill } = makeTempPair(t);
+  const paths = { dir: worldDir, selections: join(worldDir, 'selections') };
+  const preview = join(paths.selections, 'view.jpg');
+  writeJson(join(paths.selections, 'a-b.json'), { preview: 'view.jpg' });
+  const outside = join(outsideDir, 'frame.jpg');
+  writeFileSync(outside, 'frame');
+  symlinkSync(outside, preview);
+  assert.throws(() => selectionResult(paths, 'a-b'), /outside/);
+  const take = { files: { video: join(worldDir, 'renders', 'a-b', 'take-1.mp4') }, notes: [{ box: [0, 0, 1, 1], image: outside }] };
+  assert.throws(() => personsMarks(take), /outside/);
+  take.notes[0].image = validStill;
+  assert.equal(personsMarks(take)[0].image, validStill);
 });
 
 test('isInsideWorld and worldFile reject a file symlink pointing outside the world', (t) => {

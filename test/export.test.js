@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { existsSync, mkdirSync, readFileSync, renameSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, renameSync, symlinkSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import sharp from 'sharp';
 import { exportWorld, hostWarnings, publicPage, withPreviewTags } from '../cli/commands/export.js';
@@ -14,6 +14,20 @@ import { pathsAt, tempDir } from './helpers.js';
 const MiB = 1024 * 1024;
 const out = join('/tmp', 'dist', 'harbour');
 const file = (name, mib) => ({ path: join(out, name), size: mib * MiB });
+
+test('export reads the manifest from the selected build folder', async () => {
+  for (const link of ['build', 'world.json']) {
+    const paths = pathsAt(tempDir('export-manifest'));
+    const other = tempDir('other-build');
+    writeJson(join(other, 'world.json'), {});
+    if (link === 'build') symlinkSync(other, paths.build, 'dir');
+    else {
+      mkdirSync(paths.build);
+      symlinkSync(join(other, 'world.json'), join(paths.build, link));
+    }
+    await assert.rejects(exportWorld({ paths, out: tempDir('site') }), /outside/);
+  }
+});
 
 test('export names every file a free host would refuse: Cloudflare Pages over 25 MiB, GitHub Pages over 100 MB', () => {
   assert.deepEqual(hostWarnings([file('index.html', 0.01), file('films/a.mp4', 25)], out), [], 'exactly 25 MiB is fine everywhere');

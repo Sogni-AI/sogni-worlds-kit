@@ -32,6 +32,35 @@ test('build checks the whole output tree before preparing any files', async () =
   }
 });
 
+test('build takes figures and recorded music from this world', async () => {
+  const paths = pathsAt(tempDir('build-assets'));
+  const other = tempDir('other-assets');
+  mkdirSync(paths.stills);
+  await sharp({ create: { width: 192, height: 128, channels: 3, background: '#335577' } }).jpeg().toFile(join(paths.stills, 'a.jpg'));
+  const place = { id: 'a', title: 'A', still: 'stills/a.jpg', objects: [{ id: 'bud', collect: true }] };
+  const plan = { id: 'mini', title: 'Mini', places: [place] };
+  const figures = join(paths.dir, 'figures');
+  writeJson(join(figures, 'a-bud.json'), { status: 'completed' });
+  writeFileSync(join(other, 'bud.glb'), 'sample');
+  symlinkSync(join(other, 'bud.glb'), join(figures, 'a-bud.glb'));
+  await assert.rejects(buildWorld({ paths, plan, say: quiet }), /outside/);
+  assert.equal(existsSync(join(paths.build, 'figures', 'a-bud.glb')), false);
+
+  place.objects = [];
+  plan.music = {};
+  const music = join(paths.audio, 'music');
+  for (const mp3 of ['../song.mp3', '..\\song.mp3', 'D:\\song.mp3']) {
+    writeJson(join(music, 'music.json'), { status: 'completed', mp3 });
+    await assert.rejects(buildWorld({ paths, plan, say: quiet }), /file name/);
+  }
+  writeJson(join(music, 'music.json'), { status: 'completed', mp3: 'song.mp3' });
+  const song = join(paths.dir, 'song.mp3');
+  await ffmpeg(['-f', 'lavfi', '-i', 'sine=f=440', '-t', '1', song]);
+  symlinkSync(song, join(music, 'song.mp3'));
+  await buildWorld({ paths, plan, say: quiet });
+  assert.equal(sha256File(join(paths.build, 'audio', 'music.mp3')), sha256File(song));
+});
+
 async function take(paths, film, number, { kind, seconds, source, verdict, tone }) {
   const video = join(paths.renders, film, `take-${number}.mp4`);
   // Verdicts are keyed by SHA-256: give every synthetic take its own bytes.

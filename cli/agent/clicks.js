@@ -5,7 +5,7 @@
 // often by hand. A vision model looks at the still with the tapped thing
 // marked and at frames from the film's opening, and says whether they agree.
 import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { worldFile } from '../lib/paths.js';
 import sharp from 'sharp';
 import { frameImage } from '../lib/screen.js';
 import { probe } from '../lib/media.js';
@@ -51,7 +51,7 @@ async function openingFrames(video, cacheDir, name) {
   const picks = [...new Set([...early, Math.round(total / 2), total - 1].map(f => Math.min(total - 1, Math.max(0, f))))].sort((a, b) => a - b);
   const parts = [];
   for (const frame of picks) {
-    const path = join(cacheDir, `${name}-f${frame}.jpg`);
+    const path = worldFile({ dir: cacheDir }, `${name}-f${frame}.jpg`);
     if (!existsSync(path)) writeFileSync(path, await sharp(await frameImage(video, frame)).resize(768, 768, { fit: 'inside' }).jpeg({ quality: 85 }).toBuffer());
     parts.push({ type: 'text', text: `Frame ${frame} of ${total} (${(frame / fps).toFixed(1)} s${frame === total - 1 ? ', the last frame' : ''}):` }, await imagePart(path, { longEdge: 768 }));
   }
@@ -65,7 +65,7 @@ async function openingFrames(video, cacheDir, name) {
  */
 export async function auditClick(llm, { name, label, hint = '', target = '', still, at, video = null, direction = '', destination = '', outline = null, cacheDir, mature = false }) {
   mkdirSync(cacheDir, { recursive: true });
-  const marked = outline && existsSync(outline) ? outline : await markedStill(still, at, join(cacheDir, `${name}-marked.jpg`));
+  const marked = outline && existsSync(outline) ? outline : await markedStill(still, at, worldFile({ dir: cacheDir }, `${name}-marked.jpg`));
   const text = [
     `A visitor to an interactive film world taps a thing in the picture below (ringed in magenta${outline ? ', or tinted magenta' : ''}). Its label says "${label}"${hint ? ` and its hint says "${hint}"` : ''}.${target ? ` The thing is: ${target}.` : ''}`,
     destination ? `The film then takes the visitor to: ${destination}.` : 'The film then plays and returns to the same picture.',

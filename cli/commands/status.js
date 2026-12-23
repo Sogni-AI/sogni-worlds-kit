@@ -1,7 +1,7 @@
 import { existsSync, readdirSync, statSync } from 'node:fs';
 import { extname, join } from 'node:path';
 import { parse } from '../index.js';
-import { filmId, isInsideWorld, listWorlds, shown, worldPaths } from '../lib/paths.js';
+import { filmId, isInsideWorld, listWorlds, shown, worldPaths, worldPath } from '../lib/paths.js';
 import { filmsOf, readPlan, revealSpeech } from '../lib/plan.js';
 import { storyWords } from '../agent/story.js';
 import { lintPlan } from '../lib/lint.js';
@@ -25,11 +25,11 @@ export function gather(id) {
   const paths = worldPaths(id);
   if (!existsSync(paths.plan)) return { id, exists: false };
   const { plan } = readPlan(id);
-  const photos = existsSync(paths.photos) ? readdirSync(paths.photos).filter(n => PHOTO_EXTENSIONS.includes(extname(n).toLowerCase())).length : 0;
+  const photos = existsSync(worldPath(paths, paths.photos)) ? readdirSync(paths.photos).filter(n => PHOTO_EXTENSIONS.includes(extname(n).toLowerCase())).length : 0;
   const findings = lintPlan(plan, paths);
   const stillsMissing = plan.places.filter(p => !p.still || !isInsideWorld(paths.dir, p.still) || !existsSync(join(paths.dir, p.still))).map(p => p.id);
-  const indexed = existsSync(join(paths.stills, 'index.json')) ? Object.values(readJson(join(paths.stills, 'index.json'))).map(e => e.photo) : [];
-  const photosNotIngested = existsSync(paths.photos)
+  const indexed = Object.values(readJson(worldPath(paths, paths.stills, 'index.json'), {})).map(e => e.photo);
+  const photosNotIngested = existsSync(worldPath(paths, paths.photos))
     ? readdirSync(paths.photos).filter(n => PHOTO_EXTENSIONS.includes(extname(n).toLowerCase())).filter(n => !indexed.includes(`photos/${n}`)).length
     : 0;
   const films = filmsOf(plan);
@@ -40,7 +40,7 @@ export function gather(id) {
     for (const object of place.objects) {
       if (!object.select) continue;
       const key = filmId(place.id, object.id);
-      const file = join(paths.selections, `${key}.json`);
+      const file = worldPath(paths, paths.selections, `${key}.json`);
       const status = existsSync(file) ? readJson(file).status : null;
       if (status === 'completed') selections.done += 1;
       else if (status === 'failed') selections.failed.push(key);
@@ -81,22 +81,22 @@ export function gather(id) {
   }
 
   const narrated = plan.places.filter(p => p.narration?.lines?.length);
-  const narrationNeeded = [...narrated.filter(p => !existsSync(join(paths.audio, 'narration', `${p.id}.json`))).map(p => p.id),
-    ...revealSpeech(plan).filter(r => !existsSync(join(paths.audio, 'narration', 'reveals', `${r.id}.json`))).map(r => r.id)];
+  const narrationNeeded = [...narrated.filter(p => !existsSync(worldPath(paths, paths.audio, 'narration', `${p.id}.json`))).map(p => p.id),
+    ...revealSpeech(plan).filter(r => !existsSync(worldPath(paths, paths.audio, 'narration', 'reveals', `${r.id}.json`))).map(r => r.id)];
   // Close looks, in the order they are made: painted (node world reveals), one candidate picked, then looked at
   // (seen written, and the film's arrival matched to it). Their films cannot render before.
   const reveals = plan.places.flatMap(p => (p.objects ?? []).filter(o => !o.goes && o.reveal).map(o => ({ key: `${p.id}-${o.id}`, reveal: o.reveal })));
-  const revealsNeeded = reveals.filter(r => r.reveal.paint && !r.reveal.still && !existsSync(join(paths.reveals, 'candidates', `${r.key}.json`))).map(r => r.key);
-  const revealsToPick = reveals.filter(r => !r.reveal.still && existsSync(join(paths.reveals, 'candidates', `${r.key}.json`))).map(r => r.key);
+  const revealsNeeded = reveals.filter(r => r.reveal.paint && !r.reveal.still && !existsSync(worldPath(paths, paths.reveals, 'candidates', `${r.key}.json`))).map(r => r.key);
+  const revealsToPick = reveals.filter(r => !r.reveal.still && existsSync(worldPath(paths, paths.reveals, 'candidates', `${r.key}.json`))).map(r => r.key);
   const revealsUnseen = reveals.filter(r => r.reveal.still && !r.reveal.seen).map(r => r.key);
-  const musicNeeded = Boolean(plan.music) && !existsSync(join(paths.audio, 'music', 'music.json'));
+  const musicNeeded = Boolean(plan.music) && !existsSync(worldPath(paths, paths.audio, 'music', 'music.json'));
   // A collectible with an outline and no 3D figure yet (node world figures).
   const figuresNeeded = plan.places.flatMap(p => (p.objects ?? []).filter(wantsFigure).map(o => `${p.id}-${o.id}`))
-    .filter(key => existsSync(join(paths.selections, `${key}.png`)) && readJson(figureFiles(paths, key).receipt, null)?.status !== 'completed');
+    .filter(key => existsSync(worldPath(paths, paths.selections, `${key}.png`)) && readJson(figureFiles(paths, key).receipt, null)?.status !== 'completed');
   // A made-up world's story, read by the editor (node world story) since its words last changed.
-  const storyUnread = Boolean(plan.plot) && readJson(join(paths.review, 'story.json'), null)?.words !== storyWords(plan);
-  const builtAt = mtime(join(paths.build, 'world.json'));
-  const inputsAt = Math.max(mtime(paths.plan), mtime(join(paths.review, 'verdicts.json')));
+  const storyUnread = Boolean(plan.plot) && readJson(worldPath(paths, paths.review, 'story.json'), null)?.words !== storyWords(plan);
+  const builtAt = mtime(worldPath(paths, paths.build, 'world.json'));
+  const inputsAt = Math.max(mtime(paths.plan), mtime(worldPath(paths, paths.review, 'verdicts.json')));
   return {
     id, exists: true, title: plan.title, photos, photosNotIngested, places: plan.places.length, stillsMissing, planWritten,
     errors: findings.filter(f => f.level === 'error'), warnings: findings.filter(f => f.level === 'warn'),

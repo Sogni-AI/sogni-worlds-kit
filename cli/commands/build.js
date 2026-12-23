@@ -1,12 +1,12 @@
 // build: assemble the finished world from what you approved.
 import { existsSync, lstatSync, mkdirSync, readdirSync } from 'node:fs';
-import { extname, join, relative } from 'node:path';
+import { dirname, extname, join, relative } from 'node:path';
 import sharp from 'sharp';
 import { parse } from '../index.js';
 import { log } from '../lib/log.js';
 import { nextStep } from './status.js';
 import { readPlan, filmsOf, nextPlaceId } from '../lib/plan.js';
-import { resolveWorldId, shown, filmId, loopId, backId, fileName, worldFile, worldPath } from '../lib/paths.js';
+import { resolveWorldId, shown, filmId, loopId, backId, fileName, resolveContainedFile, worldFile, worldPath } from '../lib/paths.js';
 import { copyInto, readJson, writeJson, sha256File } from '../lib/files.js';
 import { listTakes, approvedTake, filmState, readVerdicts, readNotes } from '../lib/takes.js';
 import { canvasByName, delivered } from '../lib/h3.js';
@@ -72,6 +72,13 @@ function checkBuildTree(path) {
   if (entry.isDirectory()) for (const name of readdirSync(path)) checkBuildTree(join(path, name));
 }
 
+/** A completed audio receipt names a file beside it. */
+function recordedAudio(paths, receiptPath, receipt) {
+  if (receipt?.status !== 'completed' || !receipt.mp3) return null;
+  const source = worldPath(paths, dirname(receiptPath), receipt.mp3);
+  return existsSync(source) ? source : null;
+}
+
 /**
  * Build a world into paths.build. Pure over its inputs (paths + plan), so it
  * can be run on any world folder, including the synthetic ones in the tests.
@@ -79,6 +86,11 @@ function checkBuildTree(path) {
 export async function buildWorld({ paths, plan, force = false, drafts = false, say = log }) {
   const out = worldPath(paths, paths.build);
   checkBuildTree(out);
+  const copyAsset = (source, target) => {
+    const file = resolveContainedFile(paths.dir, relative(paths.dir, source));
+    if (!file.ok || !file.stat.isFile()) throw new Error(`Expected a file in this world: ${shown(source)}`);
+    copyInto(out, file.path, target);
+  };
   for (const place of plan.places) {
     fileName(place.id);
     for (const object of place.objects) fileName(object.id);
@@ -171,12 +183,12 @@ export async function buildWorld({ paths, plan, force = false, drafts = false, s
   for (const place of plan.places) {
     const lines = place.narration?.lines ?? [];
     if (!lines.length) continue;
-    const receiptPath = join(paths.audio, 'narration', `${place.id}.json`);
+    const receiptPath = worldPath(paths, paths.audio, 'narration', `${place.id}.json`);
     const receipt = existsSync(receiptPath) ? readJson(receiptPath) : null;
-    if (receipt?.status === 'completed' && receipt.mp3 && existsSync(join(paths.audio, 'narration', receipt.mp3))) {
+    const recording = recordedAudio(paths, receiptPath, receipt);
+    if (recording) {
       const target = join(out, 'audio', `narration-${place.id}.mp3`);
-      mkdirSync(join(out, 'audio'), { recursive: true });
-      copyInto(out, join(paths.audio, 'narration', receipt.mp3), target);
+      copyAsset(recording, target);
       narration[place.id] = { src: rel(out, target), lines: receipt.lines.map(line => clean({ text: line.text, speaker: line.speaker, start: line.start, end: line.end })) };
     } else {
       // Without a recording the lines show at reading pace.
@@ -228,12 +240,12 @@ export async function buildWorld({ paths, plan, force = false, drafts = false, s
       manifest[`stills/reveals/${key}.webp`] = { source: sha, recipe: RECIPE };
     }
     let spoken;
-    const receiptPath = join(paths.audio, 'narration', 'reveals', `${key}.json`);
+    const receiptPath = worldPath(paths, paths.audio, 'narration', 'reveals', `${key}.json`);
     const receipt = reveal.line && existsSync(receiptPath) ? readJson(receiptPath) : null;
-    if (receipt?.status === 'completed' && receipt.mp3 && existsSync(join(paths.audio, 'narration', 'reveals', receipt.mp3))) {
+    const recording = recordedAudio(paths, receiptPath, receipt);
+    if (recording) {
       const audio = join(out, 'audio', `narration-reveal-${key}.mp3`);
-      mkdirSync(join(out, 'audio'), { recursive: true });
-      copyInto(out, join(paths.audio, 'narration', 'reveals', receipt.mp3), audio);
+      copyAsset(recording, audio);
       spoken = { src: rel(out, audio), lines: receipt.lines.map(line => clean({ text: line.text, speaker: line.speaker, start: line.start, end: line.end })) };
     } else if (reveal.line) {
       spoken = { lines: [{ text: String(reveal.line) }] };
@@ -254,7 +266,7 @@ export async function buildWorld({ paths, plan, force = false, drafts = false, s
       const target = join(out, 'audio', `music-${place.id}${web ? extname(source) : '.mp3'}`);
       mkdirSync(join(out, 'audio'), { recursive: true });
       const sha = sha256File(source);
-      if (web) copyInto(out, source, target);
+      if (web) copyAsset(source, target);
       else if (!fresh(rel(out, target), sha, [target])) {
         say.step(`Encoding ${place.music.file} as MP3`);
         await ffmpeg(['-i', source, '-vn', '-map_metadata', '-1', '-c:a', 'libmp3lame', '-b:a', '192k', '-write_xing', '1', target]);
@@ -267,12 +279,12 @@ export async function buildWorld({ paths, plan, force = false, drafts = false, s
   }
   let music = null;
   if (plan.music) {
-    const receiptPath = join(paths.audio, 'music', 'music.json');
+    const receiptPath = worldPath(paths, paths.audio, 'music', 'music.json');
     const receipt = existsSync(receiptPath) ? readJson(receiptPath) : null;
-    if (receipt?.status === 'completed' && existsSync(join(paths.audio, 'music', receipt.mp3))) {
+    const recording = recordedAudio(paths, receiptPath, receipt);
+    if (recording) {
       const target = join(out, 'audio', 'music.mp3');
-      mkdirSync(join(out, 'audio'), { recursive: true });
-      copyInto(out, join(paths.audio, 'music', receipt.mp3), target);
+      copyAsset(recording, target);
       music = clean({ src: rel(out, target), volume: plan.music.volume ?? 1, underFilms: plan.music.underFilms ?? 0.5, credit: plan.music.credit ?? receipt.credit });
     } else {
       missing.push({ film: 'music', kind: 'music', state: 'unrendered' });
@@ -287,12 +299,13 @@ export async function buildWorld({ paths, plan, force = false, drafts = false, s
   const figures = {};
   for (const place of plan.places) for (const object of place.objects) {
     const key = filmId(place.id, object.id);
+    if (!wantsFigure(object)) continue;
     const files = figureFiles(paths, key);
-    if (!wantsFigure(object) || readJson(files.receipt, null)?.status !== 'completed' || !existsSync(files.glb)) continue;
+    if (readJson(files.receipt, null)?.status !== 'completed' || !existsSync(files.glb)) continue;
     mkdirSync(join(out, 'figures'), { recursive: true });
     const model = join(out, 'figures', `${key}.glb`);
     const icon = join(out, 'figures', `${key}.webp`);
-    copyInto(out, files.glb, model);
+    copyAsset(files.glb, model);
     await writeIcon(files.cutout, icon);
     figures[key] = { model: rel(out, model), icon: rel(out, icon), name: object.figureName ?? figureName(object.label ?? object.id) };
   }
@@ -303,11 +316,11 @@ export async function buildWorld({ paths, plan, force = false, drafts = false, s
     for (const object of place.objects) {
       const entry = films.get(filmId(place.id, object.id));
       if (!entry || reveals[filmId(place.id, object.id)] === null) continue;
-      const selectionPath = join(paths.selections, `${place.id}-${object.id}.json`);
+      const selectionPath = worldPath(paths, paths.selections, `${place.id}-${object.id}.json`);
       const selection = existsSync(selectionPath) ? readJson(selectionPath) : null;
       const outlineTrack = object.select && loop?.take?.sha
         ? usableTracking(paths, filmId(place.id, object.id), loop.take.sha, object.select) ?? undefined : undefined;
-      if (outlineTrack) trackedProjects.push(readJson(join(paths.selections, filmId(place.id, object.id) + '.video.json')).projectId);
+      if (outlineTrack) trackedProjects.push(readJson(worldPath(paths, paths.selections, filmId(place.id, object.id) + '.video.json')).projectId);
       const at = object.at ?? object.select?.positive?.[0] ?? null;
       const isNext = linear && Boolean(object.goes) && object.goes === nextPlaceId(plan, place.id);
       hotspots.push(clean({

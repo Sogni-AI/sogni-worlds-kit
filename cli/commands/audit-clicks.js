@@ -1,11 +1,11 @@
 // audit-clicks: does each film start with what the visitor clicked?
 import { existsSync, readFileSync, writeFileSync, mkdirSync } from 'node:fs';
 import { createHash } from 'node:crypto';
-import { dirname, extname, join, resolve } from 'node:path';
+import { dirname, extname, resolve } from 'node:path';
 import { parse } from '../index.js';
 import { log } from '../lib/log.js';
 import { readPlan, filmsOf, placeById, matureWorld } from '../lib/plan.js';
-import { resolveWorldId, shown, filmId, worldFile } from '../lib/paths.js';
+import { resolveWorldId, shown, filmId, worldFile, worldPath } from '../lib/paths.js';
 import { writeJson } from '../lib/files.js';
 import { approvedTake, listTakes } from '../lib/takes.js';
 import { connect } from '../lib/sogni.js';
@@ -104,7 +104,7 @@ function fromWorld(world, values) {
       mature,
     });
   }
-  return { items, projectDir: paths.dir, cacheDir: join(paths.cache, 'click-audit'), out: join(paths.review, 'click-audit.json'), logFile: join(paths.dir, 'agent', 'llm.jsonl') };
+  return { items, projectDir: paths.dir, cacheDir: worldPath(paths, paths.cache, 'click-audit'), out: worldPath(paths, paths.review, 'click-audit.json'), logFile: worldPath(paths, paths.dir, 'agent', 'llm.jsonl') };
 }
 
 async function fromManifest(file, outFile) {
@@ -112,12 +112,12 @@ async function fromManifest(file, outFile) {
   const list = JSON.parse(readFileSync(manifestPath, 'utf8'));
   if (!Array.isArray(list)) throw new Error('The manifest is a JSON array of clicks');
   const base = dirname(manifestPath);
-  const cacheDir = join(base, '.click-audit-cache');
+  const cacheDir = worldFile({ dir: base }, '.click-audit-cache');
   mkdirSync(cacheDir, { recursive: true });
   const local = async source => {
     if (!source) return null;
     if (!/^https?:\/\//.test(source)) return resolve(base, source);
-    const path = join(cacheDir, createHash('sha1').update(source).digest('hex').slice(0, 16) + (extname(new URL(source).pathname) || '.bin'));
+    const path = worldFile({ dir: cacheDir }, createHash('sha1').update(source).digest('hex').slice(0, 16) + (extname(new URL(source).pathname) || '.bin'));
     if (!existsSync(path)) {
       const response = await fetch(source);
       if (!response.ok) throw new Error(`${source}: HTTP ${response.status}`);
@@ -131,5 +131,5 @@ async function fromManifest(file, outFile) {
     items.push({ ...entry, still: await local(entry.still), video: await local(entry.video) });
   }
   const out = resolve(outFile ?? file.replace(/\.json$/, '') + '.report.json');
-  return { items, projectDir: base, cacheDir, out, logFile: join(dirname(out), 'click-audit.llm.jsonl') };
+  return { items, projectDir: base, cacheDir, out, logFile: worldFile({ dir: dirname(out) }, 'click-audit.llm.jsonl') };
 }

@@ -1,5 +1,5 @@
 import { parse } from '../index.js';
-import { resolveWorldId } from '../lib/paths.js';
+import { filmId, resolveWorldId, worldPath } from '../lib/paths.js';
 import { filmsOf, readPlan, revealSpeech } from '../lib/plan.js';
 import { secondsOf } from '../lib/h3.js';
 import { draftLapsed, isHappywan, isPartnerFilm, isSeedance, isSeedanceDraftModel } from '../lib/seedance.js';
@@ -10,7 +10,6 @@ import { canvasOf, filmBilling, filmRender, filmsToRender } from './render.js';
 import { canaryStatus } from '../lib/canary.js';
 import { gather, nextAction, nextStep } from './status.js';
 import { existsSync } from 'node:fs';
-import { join } from 'node:path';
 import { anchorScript, speechEstimate, voiceRequest, voiceRuns } from './narrate.js';
 import { SPEECH_MODELS } from '../lib/audio.js';
 import { musicEstimate } from './music.js';
@@ -18,7 +17,6 @@ import { wantsFigure } from './figures.js';
 import { figureEstimate, figureFiles } from '../lib/figures.js';
 import { EDIT_MODELS, editEstimate, editModel, PAINT_SIZES } from '../lib/paint.js';
 import { readJson } from '../lib/files.js';
-import { filmId } from '../lib/paths.js';
 
 export const summary = 'Price the films, narration and music still to make (free: nothing is submitted)';
 export const usage = 'node world quote [world] [--all] [--json]';
@@ -69,11 +67,11 @@ export async function run(argv) {
     ? filmsOf(plan).map(film => ({ film, state: 'all' }))
     : filmsToRender(plan, paths).filter(entry => entry.state !== 'rendering');
   const narrate = [
-    ...plan.places.filter(p => p.narration?.lines?.length && (values.all || !existsSync(join(paths.audio, 'narration', `${p.id}.json`)))),
+    ...plan.places.filter(p => p.narration?.lines?.length && (values.all || !existsSync(worldPath(paths, paths.audio, 'narration', `${p.id}.json`)))),
     // A close look's line, spoken by the place's narrator.
-    ...revealSpeech(plan).filter(r => values.all || !existsSync(join(paths.audio, 'narration', 'reveals', `${r.id}.json`))),
+    ...revealSpeech(plan).filter(r => values.all || !existsSync(worldPath(paths, paths.audio, 'narration', 'reveals', `${r.id}.json`))),
   ];
-  const music = plan.music?.prompt && (values.all || !existsSync(join(paths.audio, 'music', 'music.json'))) ? plan.music : null;
+  const music = plan.music?.prompt && (values.all || !existsSync(worldPath(paths, paths.audio, 'music', 'music.json'))) ? plan.music : null;
   const figures = plan.places.flatMap(place => place.objects.filter(wantsFigure).map(object => filmId(place.id, object.id)))
     .filter(key => values.all || readJson(figureFiles(paths, key).receipt, null)?.status !== 'completed');
   if (!entries.length && !narrate.length && !music && !figures.length) {

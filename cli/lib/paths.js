@@ -118,6 +118,15 @@ export function worldPath(paths, dir, ...names) {
   return worldFile(paths, join(relative(paths.dir, dir), ...names.map(fileName)));
 }
 
+/** Only the build folder and its own files go to the player. */
+export function buildFile(paths, name) {
+  const dir = worldPath(paths, paths.build);
+  if (lstatSync(dir, { throwIfNoEntry: false })?.isSymbolicLink()) throw new Error('Expected build/ to be a regular folder');
+  const file = locate(dir, name);
+  if (!file) throw new Error(`Build file "${name}" is outside build/`);
+  return file.actual ?? file.target;
+}
+
 /** The absolute path of a file named in world.yaml; throws when it points outside the world. */
 export function worldFile(paths, relativePath, what = 'a file') {
   const file = locate(paths.dir, relativePath);
