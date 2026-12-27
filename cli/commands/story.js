@@ -39,13 +39,13 @@ export async function run(argv) {
   const llm = new Llm({ client: session.client, billing: session.billing, logFile: worldPath(paths, paths.dir, 'agent', 'llm.jsonl') });
   let answer;
   try {
-    log.title(`Reading "${plan.title ?? id}" as a story editor (${MODELS.writer})`);
+    log.title(`Reading "${plan.title ?? id}" as a story editor (${llm.writerModel})`);
     answer = await critiqueStory(llm, { plan, about: plan.story ?? null });
   } finally {
     session.close();
   }
   const out = worldPath(paths, paths.review, 'story.json');
-  writeJson(out, { at: new Date().toISOString(), model: MODELS.writer, words: storyWords(plan), ...answer });
+  writeJson(out, { at: new Date().toISOString(), model: llm.writerModel, words: storyWords(plan), ...answer });
   const mark = { strong: log.ok, 'needs work': log.warn, weak: log.fail }[answer.verdict];
   mark(`The story: ${answer.verdict}. ${answer.summary}`);
   for (const f of answer.findings) (f.severity === 'fix' ? log.fail : log.warn)(`${f.where}: ${f.problem}\n    Fix: ${f.fix}`);

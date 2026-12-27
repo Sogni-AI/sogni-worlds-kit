@@ -257,3 +257,72 @@ test('build --drafts plays unjudged takes, never rejected ones, and marks the wo
   assert.deepEqual(films.map(ref => ({ sha: sha256File(join(paths.build, ref)), mtime: statSync(join(paths.build, ref)).mtimeMs })), before, 'approval never re-encodes unchanged films');
   assert.doesNotThrow(() => submissionUrl(finished.world, 'https://example.com/world/'), 'the approved build can be submitted');
 });
+
+test('writer calls use V4.1 by default and respect saved model overrides at the same rate', async t => {
+  const original = process.env;
+  t.after(() => { process.env = original; });
+  process.env = { ...original };
+  delete process.env.SOGNI_AGENT_WRITER_URL;
+  delete process.env.SOGNI_AGENT_MODEL;
+  delete process.env.SOGNI_AGENT_POINTER_MODEL;
+  const sent = [];
+  const client = { chat: { completions: { create: async request => {
+    sent.push(request.model);
+    return {
+      async *[Symbol.asyncIterator]() { yield { content: '{"name":"Lake"}' }; },
+      finalResult: { usage: { prompt_tokens: 10000, completion_tokens: 2000 } },
+    };
+  } } } };
+  const current = 'deepseek-v4.1-flash-1214-exl3-2.9bpw-1m';
+  const legacy = 'deepseek-v4-flash-vision-exp-dspark-1m';
+  for (const writer of [current, legacy]) {
+    if (writer === legacy) process.env.SOGNI_AGENT_MODEL = legacy;
+    const { Llm, MODELS } = await import('../cli/lib/llm.js?writer=' + writer);
+    assert.equal(MODELS.pointer, 'qwen3.6-35b-a3b-gguf-iq4xs');
+    const llm = new Llm({ client, billing: { mode: 'tokens', tokenType: 'spark' } });
+    assert.equal(llm.writerModel, writer);
+    await llm.json({ user: 'Name this place', purpose: 'write', schema: { type: 'object', properties: { name: { type: 'string' } } } });
+    assert.equal(llm.totals.usd, 0.009);
+  }
+  assert.deepEqual(sent, [current, legacy]);
+});
+
+test('only the writer uses an evaluation endpoint when its ID matches the pointer', async t => {
+  const original = process.env;
+  t.after(() => { process.env = original; });
+  const id = 'deepseek-v4.1-flash-1214-exl3-2.9bpw-1m';
+  process.env = { ...original, SOGNI_AGENT_POINTER_MODEL: id, SOGNI_AGENT_WRITER_URL: 'https://example.invalid/v1',
+    SOGNI_AGENT_WRITER_MODEL: 'candidate', SOGNI_AGENT_WRITER_KEY: '' };
+  delete process.env.SOGNI_AGENT_MODEL;
+  const { Llm, MODELS } = await import('../cli/lib/llm.js?matching-roles');
+  const { locate } = await import('../cli/agent/point.js');
+  assert.equal(MODELS.writer, MODELS.pointer);
+  const external = t.mock.method(globalThis, 'fetch', async () => ({
+    ok: true, json: async () => ({ choices: [{ message: { content: '{"title":"Lake"}' }, finish_reason: 'stop' }] }),
+  }));
+  const calls = [];
+  const client = { chat: { completions: { create: async request => {
+    calls.push(request);
+    return { async *[Symbol.asyncIterator]() {
+      yield { content: '{"found":true,"box":[0,0,200,200],"positive":[[100,100]],"negative":[]}' };
+    } };
+  } } } };
+  const llm = new Llm({ client, billing: { mode: 'tokens', tokenType: 'spark' } });
+  const stillPath = await sharp({ create: { width: 32, height: 32, channels: 3, background: 'red' } }).png().toBuffer();
+  assert.equal((await locate(llm, { stillPath, target: 'red square' })).found, true);
+  assert.equal(external.mock.callCount(), 0);
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0].model, id);
+  assert.equal(calls[0].messages.at(-1).content[0].type, 'image_url');
+  await llm.json({ user: 'Title', purpose: 'write', schema: { type: 'object', properties: { title: { type: 'string' } } } });
+  assert.equal(external.mock.callCount(), 1);
+  const body = JSON.parse(external.mock.calls[0].arguments[1].body);
+  assert.equal(llm.writerModel, 'candidate');
+  assert.equal(body.model, llm.writerModel);
+  assert.deepEqual(body.messages, [{ role: 'user', content: 'Title' }]);
+  const logFile = join(tempDir('failed-writer'), 'llm.jsonl');
+  const failed = new Llm({ client, billing: llm.billing, logFile });
+  external.mock.mockImplementation(async () => ({ ok: false, status: 402, text: async () => 'insufficient balance' }));
+  await assert.rejects(failed.complete({ model: id, messages: [] }), /insufficient balance/);
+  assert.equal(JSON.parse(readFileSync(logFile, 'utf8')).model, 'candidate');
+});

@@ -97,7 +97,8 @@ Then choose it with `hermes model` and pick a model:
 
 | Model | Why |
 | --- | --- |
-| `deepseek-v4-flash-vision-exp-dspark-1m` | 1M-token context, reads images; needs an Unlimited plan, Premium Spark or SOGNI |
+| `deepseek-v4.1-flash-1214-exl3-2.9bpw-1m` | Default writer. Reads images and supports a 1M-token context. Requires an Unlimited plan, Premium Spark or SOGNI. |
+| `deepseek-v4-flash-vision-exp-dspark-1m` | Compatible with existing configurations. Uses the same DeepSeek workers and prices. |
 | `qwen3.6-35b-a3b-gguf-iq4xs` | Reads images; lighter |
 
 Two settings matter for this kit:

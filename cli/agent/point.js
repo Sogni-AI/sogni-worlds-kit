@@ -4,7 +4,7 @@
 // the traced overlay and says whether it is the right thing, all of it.
 import { existsSync } from 'node:fs';
 import { worldPath } from '../lib/paths.js';
-import { imagePart, MODELS } from '../lib/llm.js';
+import { imagePart } from '../lib/llm.js';
 import { readJson } from '../lib/files.js';
 
 const point = { type: 'array', minItems: 2, maxItems: 2, items: { type: 'number', minimum: 0, maximum: 1000 } };
@@ -31,7 +31,7 @@ const unit = v => Math.round(Math.min(1, Math.max(0, v / 1000)) * 1000) / 1000;
 /** Ask Qwen where `target` is. Returns select clicks in the kit's 0–1 fractions. */
 export async function locate(llm, { stillPath, target, feedback = null }) {
   const answer = await llm.json({
-    model: MODELS.pointer,
+    role: 'pointer',
     system: 'You locate objects in pictures precisely. Coordinates are integers from 0 to 1000 across the picture\'s width (x, left to right) and height (y, top to bottom).',
     user: [
       await imagePart(stillPath),

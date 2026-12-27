@@ -232,7 +232,7 @@ long continuous takes) can opt into **Seedance 2.5** (`seedance-2-5`,
 direct 1080p, 2–45 s @ 24 fps, native audio, accepts real human faces without a
 likeness gate; [directing-films.md › Seedance 2.5](docs/directing-films.md#seedance-25-the-films-h3-cant-carry)).
 
-No coding agent? Two more open models can be the agent: DeepSeek V4 Flash writes,
+With the built-in agent, DeepSeek V4.1 Flash writes,
 judges and screens, and Qwen 3.6 (or Qwen 4) points at the things to click
 (`node world agent`, [docs/agent.md](docs/agent.md)). Two more sit behind the
 scenes when asked: ACE-Step 1.5 scores a world that needs an exact tempo and key,
