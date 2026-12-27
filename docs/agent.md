@@ -217,8 +217,16 @@ model in plain words until it is right:
 
 | Role | Default | Override |
 | --- | --- | --- |
-| writer and judge | `deepseek-v4-flash-vision-exp-dspark-1m` | `SOGNI_AGENT_MODEL` |
+| writer and judge | `deepseek-v4.1-flash-1214-exl3-2.9bpw-1m` | `SOGNI_AGENT_MODEL` |
 | pointer | `qwen3.6-35b-a3b-gguf-iq4xs` | `SOGNI_AGENT_POINTER_MODEL` |
+
+Existing projects can keep setting `SOGNI_AGENT_MODEL=deepseek-v4-flash-vision-exp-dspark-1m`.
+Both DeepSeek IDs use the same workers and prices.
+
+For evaluations, `SOGNI_AGENT_WRITER_URL` sends writer and judge requests,
+including their attached images, to the configured endpoint. Set
+`SOGNI_AGENT_WRITER_MODEL` to identify the candidate in reports.
+Pointing stays on Sogni even when the model IDs match.
 
 The LLM work for a three-place world is a few dozen calls and well under a
 dollar at pay-as-you-go prices; an Unlimited plan covers it. It is slower than

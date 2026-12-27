@@ -29,7 +29,7 @@ export const summary = 'Let Sogni\'s own LLM be your agent: it plans, points, re
 export const usage = `node world agent <world> [--brief <file>] [--until <stage>] [--retakes <n>]
 
   Builds the world end to end on your Sogni API key alone, with Sogni's LLMs
-  (DeepSeek V4 Flash writes and judges, Qwen 3.6 points at objects) doing
+  (DeepSeek V4.1 Flash writes and judges, Qwen 3.6 points at objects) doing
   the work a coding agent would. It asks you what only you can say (what the
   world is about, who is in the photos, the story of each place), shows you
   the plan and the quote before spending, and leaves every approval to you
@@ -87,7 +87,7 @@ export async function run(argv) {
   try {
     log.title(`Building "${id}" with Sogni's LLMs`);
     log.step(`Signed in as ${session.username}. Billing: ${describeBilling(session.billing)}`);
-    log.dim(`Writer and judge: ${MODELS.writer}. Pointer: ${MODELS.pointer}. Every call is logged in ${shown(logFile)}`);
+    log.dim(`Writer and judge: ${llm.writerModel}. Pointer: ${MODELS.pointer}. Every call is logged in ${shown(logFile)}`);
 
     // 2. Pictures: the person's photos in story order, or painted places.
     if (brief.photos?.length) {
@@ -232,7 +232,7 @@ export async function run(argv) {
       }
       state.story = { ...critique, words: storyWords(plan), revised };
       save();
-      writeJson(worldPath(paths, paths.review, 'story.json'), { at: new Date().toISOString(), model: MODELS.writer, ...state.story });
+      writeJson(worldPath(paths, paths.review, 'story.json'), { at: new Date().toISOString(), model: llm.writerModel, ...state.story });
       (critique.verdict === 'strong' ? log.ok : log.warn)(`The story: ${critique.verdict}. ${critique.summary}`);
       if (revised.length) log.dim(`Rewrote ${revised.join(', ')} for the editor's findings.`);
       for (const f of fixes.filter(f => !context.places.some(place => revised.includes(place.id) && of(place).has(f.where)))) log.warn(`${f.where}: ${f.problem} Fix: ${f.fix}`);
@@ -485,6 +485,7 @@ function clean(object) {
 export { loopId };
 
 const MODEL_NAMES = {
+  'deepseek-v4.1-flash-1214-exl3-2.9bpw-1m': 'DeepSeek V4.1 Flash',
   'deepseek-v4-flash-vision-exp-dspark-1m': 'DeepSeek V4 Flash',
   'qwen3.6-35b-a3b-gguf-iq4xs': 'Qwen 3.6',
   'qwen4-35b-a3b-gguf-iq4xs': 'Qwen 4',
@@ -498,7 +499,7 @@ const modelName = id => MODEL_NAMES[id] ?? id;
  */
 export function worldCredit({ logFile, plan, paths, painted }) {
   const calls = existsSync(logFile) ? readFileSync(logFile, 'utf8').split('\n').filter(Boolean).map(line => { try { return JSON.parse(line); } catch { return null; } }).filter(Boolean) : [];
-  const by = test => [...new Set(calls.filter(c => test(c.purpose ?? '')).map(c => modelName(c.model)))];
+  const by = test => [...new Set(calls.filter(c => !c.error && c.finish !== 'length' && test(c.purpose ?? '')).map(c => modelName(c.model)))];
   const list = names => names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names.at(-1)}` : names[0];
   const writers = by(p => /^(write|review|revise|bible|look|world)/.test(p));
   const screeners = by(p => /^(judge|retake|audit)/.test(p));

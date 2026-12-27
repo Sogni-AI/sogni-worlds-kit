@@ -1,6 +1,6 @@
 // Sogni's own LLMs, for `node world agent`: one place that asks a question,
 // gets an answer in a fixed shape, and writes down what it asked and what it
-// cost. Everything runs on the person's Sogni API key; nothing leaves Sogni.
+// cost. Calls use the person's Sogni API key. An external writer is opt-in for evaluation.
 //
 // The harness never hands the model the whole job. Each call asks for one
 // bounded thing (describe this still, write this place's films, point at this
@@ -12,13 +12,15 @@ import { clientSpending } from './spending.js';
 
 /** The writer and judge, and the pointer (Qwen places points on a picture far more accurately). */
 export const MODELS = Object.freeze({
-  writer: process.env.SOGNI_AGENT_MODEL || 'deepseek-v4-flash-vision-exp-dspark-1m',
+  writer: process.env.SOGNI_AGENT_MODEL || 'deepseek-v4.1-flash-1214-exl3-2.9bpw-1m',
   pointer: process.env.SOGNI_AGENT_POINTER_MODEL || 'qwen3.6-35b-a3b-gguf-iq4xs',
 });
 
 /** USD per million tokens (in, out), for the running total the agent prints. */
+const FLASH_RATES = [0.35, 2.75];
 const PRICES = {
-  'deepseek-v4-flash-vision-exp-dspark-1m': [0.35, 2.75],
+  'deepseek-v4.1-flash-1214-exl3-2.9bpw-1m': FLASH_RATES,
+  'deepseek-v4-flash-vision-exp-dspark-1m': FLASH_RATES,
   'qwen3.6-35b-a3b-gguf-iq4xs': [0.3, 0.9],
   'qwen4-35b-a3b-gguf-iq4xs': [0.3, 0.9],
 };
@@ -177,13 +179,16 @@ export class Llm {
     this.totals = { calls: 0, promptTokens: 0, completionTokens: 0, usd: 0, seconds: 0 };
   }
 
-  async complete({ model, messages, maxTokens = 8192, temperature, think = false, schema = null, purpose = 'ask' }) {
+  get writerModel() { return this.external?.model ?? MODELS.writer; }
+
+  async complete({ role = 'writer', model = MODELS[role], messages, maxTokens = 8192, temperature, think = false, schema = null, purpose = 'ask' }) {
     return this.limit(async () => {
       let lastError;
+      const externalWriter = role === 'writer' && this.external && model === MODELS.writer;
       for (let attempt = 1; attempt <= 4; attempt++) {
         const started = Date.now();
         try {
-          if (this.external && model === MODELS.writer) return await this.#completeExternal({ model, messages, maxTokens, temperature, think, schema, purpose, started, attempt });
+          if (externalWriter) return await this.#completeExternal({ messages, maxTokens, temperature, think, schema, purpose, started, attempt });
           const stream = await this.client.chat.completions.create({
             model,
             messages,
@@ -213,7 +218,7 @@ export class Llm {
           return { content, finish: result?.finishReason, usage, seconds };
         } catch (error) {
           lastError = error;
-          this.#log({ purpose, model, attempt, seconds: (Date.now() - started) / 1000, error: String(error?.message ?? error).slice(0, 300) });
+          this.#log({ purpose, model: externalWriter ? this.writerModel : model, attempt, seconds: (Date.now() - started) / 1000, error: String(error?.message ?? error).slice(0, 300) });
           // A refusal for money or plan is final, and so is running out of room; a dropped or queued-out job is worth another try.
           if (error?.spending || error?.length || [4087, 4088, 4089].includes(error?.code) || /insufficient|balance|subscription/i.test(error?.message ?? '')) throw error;
           await new Promise(resolve => setTimeout(resolve, 2000 * attempt));
@@ -228,7 +233,7 @@ export class Llm {
    * `schema`, then against `check(value)`; problems go back to the model,
    * which answers again, up to `rounds` times.
    */
-  async json({ model = MODELS.writer, system, user, schema, check = null, rounds = 3, purpose, think = false, temperature, maxTokens }) {
+  async json({ role = 'writer', model = MODELS[role], system, user, schema, check = null, rounds = 3, purpose, think = false, temperature, maxTokens }) {
     const messages = [
       ...(system ? [{ role: 'system', content: system }] : []),
       { role: 'user', content: user },
@@ -240,7 +245,7 @@ export class Llm {
     for (let round = 1; round <= rounds; round++) {
       let reply;
       try {
-        reply = await this.complete({ model, messages, schema, purpose, think: thinking, temperature, maxTokens: budget });
+        reply = await this.complete({ role, model, messages, schema, purpose, think: thinking, temperature, maxTokens: budget });
       } catch (error) {
         if (!error.length || round === rounds) throw error;
         // Out of room: answer again with twice the room and without thinking aloud.
@@ -312,7 +317,7 @@ export class Llm {
   }
 
   #account(model, usage, seconds) {
-    const [inPrice, outPrice] = PRICES[model] ?? [0.35, 2.75];
+    const [inPrice, outPrice] = PRICES[model] ?? FLASH_RATES;
     const promptTokens = usage.prompt_tokens ?? 0;
     const completionTokens = usage.completion_tokens ?? 0;
     this.totals.calls += 1;

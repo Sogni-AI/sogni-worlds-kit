@@ -49,7 +49,7 @@ export async function run(argv) {
   const llm = new Llm({ client: session.client, billing: session.billing, logFile: clicks.logFile, concurrency: Number(process.env.SOGNI_AGENT_CONCURRENCY || (session.tier === 'unlimited_pro' ? 4 : 2)) });
   const results = [];
   try {
-    log.title(`Auditing ${clicks.items.length} click(s) with ${MODELS.writer}`);
+    log.title(`Auditing ${clicks.items.length} click(s) with ${llm.writerModel}`);
     await Promise.all(clicks.items.map(async item => {
       try {
         const answer = await auditClick(llm, { ...item, cacheDir: clicks.cacheDir });
@@ -65,7 +65,7 @@ export async function run(argv) {
     session.close();
   }
   results.sort((a, b) => a.name.localeCompare(b.name));
-  writeJson(clicks.out, { at: new Date().toISOString(), model: MODELS.writer, results });
+  writeJson(clicks.out, { at: new Date().toISOString(), model: llm.writerModel, results });
   const count = verdict => results.filter(r => r.verdict === verdict).length;
   log.title(`${count('aligned')} aligned, ${count('weak')} weak, ${count('misaligned')} misaligned${count('error') ? `, ${count('error')} not checked` : ''}`);
   log.info(`Report: ${shown(clicks.out)}. A misaligned film needs its direction rewritten to start with the clicked thing (docs/directing-films.md), then a retake; a weak one is for you to watch.`);

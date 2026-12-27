@@ -62,13 +62,20 @@ test('the credit names the models that actually wrote, screened and pointed', ()
   const dir = mkdtempSync(join(tmpdir(), 'credit-'));
   const logFile = join(dir, 'llm.jsonl');
   const call = (purpose, model) => JSON.stringify({ purpose, model });
-  writeFileSync(logFile, [call('write-haka', 'candidate-writer'), call('review-haka', 'candidate-writer'), call('locate', 'qwen3.6-35b-a3b-gguf-iq4xs'),
+  writeFileSync(logFile, [
+    JSON.stringify({ purpose: 'write-haka', model: 'failed-writer', error: 'connection closed' }),
+    JSON.stringify({ purpose: 'judge-haka', model: 'unfinished-judge', finish: 'length' }),
+    call('write-haka', 'candidate-writer'), call('review-haka', 'candidate-writer'), call('locate', 'qwen3.6-35b-a3b-gguf-iq4xs'),
     call('check-outline', 'candidate-writer'), call('judge-haka-t1', 'deepseek-v4-flash-vision-exp-dspark-1m')].join('\n'));
   const plan = { places: [{ id: 'haka', narration: { lines: ['Hi.'] }, objects: [] }] };
   const paths = { dir, audio: join(dir, 'audio') };
   const credit = worldCredit({ logFile, plan, paths, painted: false });
+  assert.doesNotMatch(credit, /failed-writer|unfinished-judge/);
   assert.match(credit, /written by candidate-writer; retakes and screening by DeepSeek V4 Flash; objects found by Qwen 3\.6\./);
   assert.match(credit, /Films by MiniMax H3, voices by Qwen3-TTS, all on Sogni\./);
   writeFileSync(logFile, [call('write-haka', 'deepseek-v4-flash-vision-exp-dspark-1m'), call('judge-haka-t1', 'deepseek-v4-flash-vision-exp-dspark-1m')].join('\n'));
   assert.match(worldCredit({ logFile, plan, paths, painted: true }), /written and screened by DeepSeek V4 Flash\. Pictures by Krea 2/);
+  const writer = 'deepseek-v4.1-flash-1214-exl3-2.9bpw-1m';
+  writeFileSync(logFile, [call('write-haka', writer), call('judge-haka-t1', writer)].join('\n'));
+  assert.match(worldCredit({ logFile, plan, paths, painted: true }), /written and screened by DeepSeek V4\.1 Flash\. Pictures by Krea 2/);
 });
