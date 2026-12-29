@@ -23,6 +23,19 @@ const PRICES = {
   'deepseek-v4-flash-vision-exp-dspark-1m': FLASH_RATES,
   'qwen3.6-35b-a3b-gguf-iq4xs': [0.3, 0.9],
   'qwen4-35b-a3b-gguf-iq4xs': [0.3, 0.9],
+  'gemini-4-neon': [4.2, 21],
+  'claude-opus-5.6': [5.6, 28],
+  'gpt-6.3-astra': [11.2, 56],
+};
+
+/** Frontier partner LLMs billed per token in Premium Spark (never covered by Unlimited or SOGNI). */
+export const PARTNER_LLMS = Object.freeze(['gpt-6.3-astra', 'claude-opus-5.6', 'gemini-4-neon']);
+export const isPartnerLlm = model => PARTNER_LLMS.includes(model);
+/** Partner LLMs pay Premium Spark tokens unless the caller explicitly restricted billing via SOGNI_BILLING_MODE=subscription. */
+export const llmBilling = (model, billing) => {
+  if (!isPartnerLlm(model)) return billing;
+  if (billing?.why === 'SOGNI_BILLING_MODE' && billing?.mode === 'subscription') return billing;
+  return { ...billing, mode: 'tokens', tokenType: 'spark' };
 };
 
 /** The SDK refuses inline images larger than this on the long side. */
@@ -189,6 +202,7 @@ export class Llm {
         const started = Date.now();
         try {
           if (externalWriter) return await this.#completeExternal({ messages, maxTokens, temperature, think, schema, purpose, started, attempt });
+          const paying = llmBilling(model, this.billing);
           const stream = await this.client.chat.completions.create({
             model,
             messages,
@@ -196,8 +210,8 @@ export class Llm {
             ...(temperature !== undefined ? { temperature } : {}),
             stream: true,
             think,
-            tokenType: this.billing.tokenType,
-            billingMode: this.billing.mode,
+            tokenType: paying.tokenType,
+            billingMode: paying.mode,
             appSource: 'sogni-worlds-kit-agent',
             ...(schema ? { response_format: { type: 'json_schema', json_schema: { name: purpose.replace(/[^a-z0-9_]/gi, '_').slice(0, 60) || 'answer', schema: grammarOf(schema), strict: true } } } : {}),
           });
@@ -207,8 +221,8 @@ export class Llm {
           const content = stripThinking(result?.content ?? text);
           const usage = result?.usage ?? {};
           const seconds = (Date.now() - started) / 1000;
-          this.#account(model, usage, seconds);
-          this.#log({ purpose, model, attempt, seconds, usage, finish: result?.finishReason, messages, content });
+          this.#account(model, usage, seconds, result?.cost?.costInUSD);
+          this.#log({ purpose, model, attempt, seconds, usage, cost: result?.cost, finish: result?.finishReason, messages, content });
           if (!content || result?.finishReason === 'length') {
             // Running out of room is not a dropped connection: the same request would run out again.
             const error = new Error(`the reply ran past ${maxTokens} tokens${think ? ' while thinking' : ''}`);
@@ -220,7 +234,7 @@ export class Llm {
           lastError = error;
           this.#log({ purpose, model: externalWriter ? this.writerModel : model, attempt, seconds: (Date.now() - started) / 1000, error: String(error?.message ?? error).slice(0, 300) });
           // A refusal for money or plan is final, and so is running out of room; a dropped or queued-out job is worth another try.
-          if (error?.spending || error?.length || [4087, 4088, 4089].includes(error?.code) || /insufficient|balance|subscription/i.test(error?.message ?? '')) throw error;
+          if (error?.spending || error?.length || [4063, 4078, 4087, 4088, 4089].includes(error?.code) || /insufficient|balance|subscription|premium spark/i.test(error?.message ?? '')) throw error;
           await new Promise(resolve => setTimeout(resolve, 2000 * attempt));
         }
       }
@@ -285,12 +299,23 @@ export class Llm {
     const spending = ledger?.begin({ provider: 'external-writer', kind: 'llm', model, currency: 'USD' });
     let json;
     try {
+      const isSogniApi = /(?:^|\/\/)(?:api(?:-staging)?\.sogni\.ai)(?::|\/|$)/i.test(url);
       const response = await fetch(`${url.replace(/\/$/, '')}/chat/completions`, {
         method: 'POST',
-        headers: { authorization: `Bearer ${key}`, 'content-type': 'application/json' },
+        headers: {
+          authorization: `Bearer ${key}`,
+          'content-type': 'application/json',
+          ...(isSogniApi ? { 'X-Sogni-Tools': 'none', 'X-Sogni-Contracts': 'none' } : {}),
+        },
         body: JSON.stringify({
           model, messages, max_tokens: maxTokens, ...(temperature !== undefined ? { temperature } : {}), stream: false,
           chat_template_kwargs: { enable_thinking: Boolean(think) },
+          ...(isSogniApi ? {
+            sogni_tools: false,
+            sogni_contracts: false,
+            sogni_tool_execution: false,
+            ...(isPartnerLlm(model) ? { token_type: 'spark', billing_mode: 'tokens' } : {}),
+          } : {}),
           ...(schema ? { response_format: { type: 'json_schema', json_schema: { name: purpose.replace(/[^a-z0-9_]/gi, '_').slice(0, 60) || 'answer', schema: grammarOf(schema), strict: true } } } : {}),
         }),
         signal: AbortSignal.timeout(1_800_000),
@@ -306,8 +331,8 @@ export class Llm {
     const content = stripThinking(choice?.message?.content ?? '');
     const usage = json.usage ?? {};
     const seconds = (Date.now() - started) / 1000;
-    this.#account(model, usage, seconds);
-    this.#log({ purpose, model, attempt, seconds, usage, finish: choice?.finish_reason, messages, content });
+    this.#account(model, usage, seconds, json.cost?.costInUSD ?? usage.cost);
+    this.#log({ purpose, model, attempt, seconds, usage, cost: json.cost, finish: choice?.finish_reason, messages, content });
     if (!content || choice?.finish_reason === 'length') {
       const error = new Error(`the reply ran past ${maxTokens} tokens`);
       error.length = true;
@@ -316,14 +341,17 @@ export class Llm {
     return { content, finish: choice?.finish_reason, usage, seconds };
   }
 
-  #account(model, usage, seconds) {
+  #account(model, usage, seconds, settledUsd) {
     const [inPrice, outPrice] = PRICES[model] ?? FLASH_RATES;
     const promptTokens = usage.prompt_tokens ?? 0;
     const completionTokens = usage.completion_tokens ?? 0;
+    const settled = Number(settledUsd);
     this.totals.calls += 1;
     this.totals.promptTokens += promptTokens;
     this.totals.completionTokens += completionTokens;
-    this.totals.usd += (promptTokens * inPrice + completionTokens * outPrice) / 1e6;
+    this.totals.usd += Number.isFinite(settled) && settled > 0
+      ? settled
+      : (promptTokens * inPrice + completionTokens * outPrice) / 1e6;
     this.totals.seconds += seconds;
     this.onUsage?.(this.totals);
   }
