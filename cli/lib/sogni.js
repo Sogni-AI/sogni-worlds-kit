@@ -60,11 +60,15 @@ export async function connect({ appId, worldDir } = {}) {
   const clientAppId = appId ?? `sogni-worlds-kit-${randomUUID()}`;
   let client;
   try {
+    const restEndpoint = process.env.SOGNI_REST_ENDPOINT?.trim();
+    const socketEndpoint = process.env.SOGNI_SOCKET_ENDPOINT?.trim();
     client = await SogniClient.createInstance({
       appId: clientAppId,
       appSource: 'sogni-worlds-kit',
       network: 'fast',
       logLevel: 'error',
+      ...(restEndpoint ? { restEndpoint } : {}),
+      ...(socketEndpoint ? { socketEndpoint } : {}),
       ...(credentials.apiKey ? { apiKey: credentials.apiKey, authType: 'apiKey' } : {}),
     });
     if (!credentials.apiKey) await client.account.login(credentials.username, credentials.password);

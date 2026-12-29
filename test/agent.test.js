@@ -326,3 +326,60 @@ test('only the writer uses an evaluation endpoint when its ID matches the pointe
   await assert.rejects(failed.complete({ model: id, messages: [] }), /insufficient balance/);
   assert.equal(JSON.parse(readFileSync(logFile, 'utf8')).model, 'candidate');
 });
+
+test('partner LLMs bill Premium Spark tokens by default, respect explicit subscription-only mode, and track partner USD rates', async t => {
+  const { Llm, isPartnerLlm, llmBilling } = await import('../cli/lib/llm.js?partner-billing');
+  assert.equal(isPartnerLlm('claude-opus-5.6'), true);
+  assert.equal(isPartnerLlm('gpt-6.3-astra'), true);
+  assert.equal(isPartnerLlm('gemini-4-neon'), true);
+  assert.equal(isPartnerLlm('deepseek-v4.1-flash-1214-exl3-2.9bpw-1m'), false);
+
+  // Default active Unlimited plan pays partner LLMs in Premium Spark tokens while keeping open-weight models on subscription.
+  const unlimitedDefault = { mode: 'subscription', tokenType: 'sogni', tier: 'unlimited_pro', why: 'active Unlimited plan' };
+  assert.deepEqual(llmBilling('claude-opus-5.6', unlimitedDefault), { ...unlimitedDefault, mode: 'tokens', tokenType: 'spark' });
+  assert.deepEqual(llmBilling('deepseek-v4.1-flash-1214-exl3-2.9bpw-1m', unlimitedDefault), unlimitedDefault);
+
+  // Explicit SOGNI_BILLING_MODE=subscription is preserved so Sogni can refuse rather than silently spending Premium Spark.
+  const explicitSub = { mode: 'subscription', tokenType: 'spark', tier: 'unlimited_pro', why: 'SOGNI_BILLING_MODE' };
+  assert.deepEqual(llmBilling('claude-opus-5.6', explicitSub), explicitSub);
+
+  const sent = [];
+  const client = { chat: { completions: { create: async request => {
+    sent.push(request);
+    return {
+      async *[Symbol.asyncIterator]() { yield { content: '{"title":"Murano"}' }; },
+      finalResult: { usage: { prompt_tokens: 10000, completion_tokens: 2000 }, cost: { costInUSD: '0.112' } },
+    };
+  } } } };
+  const llm = new Llm({ client, billing: unlimitedDefault });
+  await llm.json({ model: 'claude-opus-5.6', user: 'Name this place', purpose: 'write', schema: { type: 'object', properties: { title: { type: 'string' } } } });
+  assert.equal(sent[0].billingMode, 'tokens');
+  assert.equal(sent[0].tokenType, 'spark');
+  assert.equal(llm.totals.usd, 0.112);
+
+  // External Sogni API writer passes sogni_tools/sogni_contracts=false and partner token billing.
+  const original = process.env;
+  t.after(() => { process.env = original; });
+  process.env = { ...original, SOGNI_AGENT_WRITER_URL: 'https://api-staging.sogni.ai/v1', SOGNI_AGENT_WRITER_MODEL: 'claude-opus-5.6', SOGNI_AGENT_WRITER_KEY: 'test-key' };
+  const { Llm: SogniExtLlm } = await import('../cli/lib/llm.js?sogni-ext');
+  const fetchMock = t.mock.method(globalThis, 'fetch', async () => ({
+    ok: true,
+    json: async () => ({
+      id: 'chatcmpl-test',
+      choices: [{ message: { content: '{"title":"Murano"}' }, finish_reason: 'stop' }],
+      usage: { prompt_tokens: 1000, completion_tokens: 500 },
+    }),
+  }));
+  const extLlm = new SogniExtLlm({ client, billing: unlimitedDefault });
+  await extLlm.json({ user: 'Title', purpose: 'write', schema: { type: 'object', properties: { title: { type: 'string' } } } });
+  const [, init] = fetchMock.mock.calls[0].arguments;
+  assert.equal(init.headers['X-Sogni-Tools'], 'none');
+  assert.equal(init.headers['X-Sogni-Contracts'], 'none');
+  const body = JSON.parse(init.body);
+  assert.equal(body.sogni_tools, false);
+  assert.equal(body.sogni_contracts, false);
+  assert.equal(body.sogni_tool_execution, false);
+  assert.equal(body.billing_mode, 'tokens');
+  assert.equal(body.token_type, 'spark');
+  assert.equal(Number(extLlm.totals.usd.toFixed(6)), 0.0196);
+});
